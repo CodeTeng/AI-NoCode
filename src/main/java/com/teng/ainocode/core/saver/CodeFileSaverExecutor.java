@@ -1,0 +1,31 @@
+package com.teng.ainocode.core.saver;
+
+import com.teng.ainocode.ai.model.HtmlCodeResult;
+import com.teng.ainocode.ai.model.MultiFileCodeResult;
+import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
+import com.teng.ainocode.exception.BusinessException;
+import com.teng.ainocode.exception.ErrorCode;
+
+import java.io.File;
+
+/**
+ * @description: 代码文件保存器 根据代码生成类型执行相应的保存逻辑
+ * @author: ~teng~
+ * @date: 2025/8/18 21:30
+ */
+public class CodeFileSaverExecutor {
+    private static final HtmlCodeFileSaverTemplate HTML_CODE_FILE_SAVER_TEMPLATE =
+            new HtmlCodeFileSaverTemplate();
+
+    private static final MultiFileCodeFileSaverTemplate MULTI_FILE_CODE_FILE_SAVER_TEMPLATE =
+            new MultiFileCodeFileSaverTemplate();
+
+    public static File executeSaver(Object codeResult, CodeGenTypeEnum codeGenTypeEnum) {
+        return switch (codeGenTypeEnum) {
+            case HTML -> HTML_CODE_FILE_SAVER_TEMPLATE.saveCode((HtmlCodeResult) codeResult);
+            case MULTI_FILE -> MULTI_FILE_CODE_FILE_SAVER_TEMPLATE.saveCode((MultiFileCodeResult) codeResult);
+            default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR, "不支持的代码类型：" + codeGenTypeEnum);
+        };
+    }
+
+}
