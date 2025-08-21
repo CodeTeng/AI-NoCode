@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 用户 控制层。
+ * 用户 控制层
  *
  * @author ~teng~
  */
