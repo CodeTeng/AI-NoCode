@@ -6,6 +6,7 @@ import com.mybatisflex.core.service.IService;
 import com.teng.ainocode.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.teng.ainocode.model.entity.ChatHistory;
 import com.teng.ainocode.model.entity.User;
+import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 
 import java.time.LocalDateTime;
 
@@ -42,7 +43,14 @@ public interface ChatHistoryService extends IService<ChatHistory> {
      * @param loginUser 当前登录用户
      * @return 对话历史分页
      */
-    Page<ChatHistory> listAppChatHistoryByPage(Long appId, int pageSize,
-                                               LocalDateTime lastCreateTime,
-                                               User loginUser);
+    Page<ChatHistory> listAppChatHistoryByPage(Long appId, int pageSize, LocalDateTime lastCreateTime, User loginUser);
+
+    /**
+     * 历史对话加载
+     * @param appId 应用id
+     * @param chatMemory 对话内存
+     * @param maxCount 最大数量
+     * @return 加载数量
+     */
+    int loadChatHistoryToMemory(Long appId, MessageWindowChatMemory chatMemory, int maxCount);
 }

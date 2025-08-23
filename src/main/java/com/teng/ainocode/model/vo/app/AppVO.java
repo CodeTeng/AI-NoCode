@@ -55,6 +55,11 @@ public class AppVO implements Serializable {
     private Integer priority;
 
     /**
+     * 对话轮数
+     */
+    private Integer turnCount;
+
+    /**
      * 创建用户id
      */
     private Long userId;

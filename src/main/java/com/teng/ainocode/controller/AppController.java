@@ -1,12 +1,12 @@
 package com.teng.ainocode.controller;
 
 import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.teng.ainocode.ai.manager.AiCodeGeneratorManager;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
 import com.teng.ainocode.annotation.AuthCheck;
 import com.teng.ainocode.common.BaseResponse;
@@ -27,13 +27,15 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.io.File;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -43,12 +45,14 @@ import java.util.Map;
 @RestController
 @RequestMapping("/app")
 public class AppController {
-
     @Resource
     private AppService appService;
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private AiCodeGeneratorManager aiCodeGeneratorManager;
 
     /**
      * 应用聊天生成代码（流式 SSE）
@@ -65,9 +69,14 @@ public class AppController {
         ThrowUtils.throwIf(StringUtils.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
         User loginUser = userService.getLoginUser(request);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
+        // 生成代码
         Flux<String> contentFlux = appService.chatToGenCode(appId, message, loginUser);
+
         return contentFlux
+                // 当流被前端订阅时，自动注册Subscription到任务管理器
+                .doOnSubscribe(subscription -> aiCodeGeneratorManager.registerCodeGen(appId, subscription))
                 .map(chunk -> {
+                    // 以 Json 格式返回
                     Map<String, String> wrapper = Map.of("d", chunk);
                     String jsonData = JSONUtil.toJsonStr(wrapper);
                     return ServerSentEvent.<String>builder().data(jsonData).build();
@@ -75,7 +84,23 @@ public class AppController {
                 .concatWith(Mono.just(
                         // 发送结束事件
                         ServerSentEvent.<String>builder().event("done").data("").build()
-                ));
+                )).doFinally(signalType -> aiCodeGeneratorManager.removeCodeGen(appId));
+    }
+
+    /**
+     * 停止应用聊天生成代码（流式 SSE）
+     * @param appId 应用id
+     * @param request 请求对象
+     * @return 返回结果
+     */
+    @GetMapping("/chat/stop/code")
+    public BaseResponse<Boolean> stopCodeGeneration(@RequestParam("appId") Long appId, HttpServletRequest request) {
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用id无效");
+        User loginUser = userService.getLoginUser(request);
+        ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
+        // 停止生成代码
+        boolean result = aiCodeGeneratorManager.cancelCodeGen(appId);
+        return ResultUtils.success(result);
     }
 
     /**

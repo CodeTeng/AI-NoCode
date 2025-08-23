@@ -24,6 +24,7 @@ import com.teng.ainocode.model.vo.user.UserVO;
 import com.teng.ainocode.service.AppService;
 import com.teng.ainocode.service.ChatHistoryService;
 import com.teng.ainocode.service.UserService;
+import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -37,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
@@ -55,6 +57,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Resource
     private ChatHistoryService chatHistoryService;
+
+    @Resource
+    private RedisChatMemoryStore redisChatMemoryStore;
 
     @Override
     public AppVO getAppVO(App app) {
@@ -85,6 +90,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         String codeGenType = appQueryRequest.getCodeGenType();
         String deployKey = appQueryRequest.getDeployKey();
         Integer priority = appQueryRequest.getPriority();
+        Integer turnCount = appQueryRequest.getTurnCount();
         Long userId = appQueryRequest.getUserId();
         String sortField = appQueryRequest.getSortField();
         String sortOrder = appQueryRequest.getSortOrder();
@@ -96,6 +102,7 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                 .eq(App::getCodeGenType, codeGenType)
                 .eq(App::getDeployKey, deployKey)
                 .eq(App::getPriority, priority)
+                .eq(App::getTurnCount, turnCount)
                 .eq(App::getUserId, userId)
                 .orderBy(sortField, "ascend".equals(sortOrder));
     }
@@ -127,21 +134,43 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
         App app = this.getById(appId);
         ThrowUtils.throwIf(app == null, ErrorCode.PARAMS_ERROR, "应用不存在");
-        if (!loginUser.getId().equals(app.getUserId())) {
+        if (!loginUser.getId().equals(app.getUserId()) && !userService.isAdmin(loginUser)) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限访问该应用");
         }
 
         String codeGenType = app.getCodeGenType();
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
         ThrowUtils.throwIf(codeGenTypeEnum == null, ErrorCode.PARAMS_ERROR, "不支持的代码生成类型");
+
         // 添加用户消息到对话历史
         chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
+
+        // 生成流式代码
         Flux<String> contentFlux = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
         StringBuilder aiResponseBuilder = new StringBuilder();
+        AtomicBoolean isCancelled = new AtomicBoolean(false);
         return contentFlux
                 .map(chunk -> {
+                    // 检查是否已被取消，如果取消则终止流
+                    if (isCancelled.get()) {
+                        throw new BusinessException(ErrorCode.OPERATION_ERROR, "生成已被终止");
+                    }
                     aiResponseBuilder.append(chunk);
                     return chunk;
+                })
+                .doOnCancel(() -> {
+                    isCancelled.set(true);
+                    String cancelledMessage = !aiResponseBuilder.isEmpty()
+                            ? aiResponseBuilder + "\n生成已被用户中断"
+                            : "生成已被用户取消";
+
+                    chatHistoryService.addChatMessage(
+                            appId,
+                            cancelledMessage,
+                            ChatHistoryMessageTypeEnum.AI.getValue(),
+                            loginUser.getId()
+                    );
+                    incrementAppTurnCount(app);
                 })
                 .doOnComplete(() -> {
                     // 流式响应完成后，添加AI消息到对话历史
@@ -149,12 +178,25 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                     if (StringUtils.isNotBlank(aiResponse)) {
                         chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
                     }
+                    incrementAppTurnCount(app);
                 })
                 .doOnError(error -> {
-                    // 如果AI回复失败，也要记录错误信息
-                    String errorMessage = "AI回复失败：" + error.getMessage();
-                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    // 只有非取消的错误才记录为失败
+                    if (!isCancelled.get()) {
+                        // 如果AI回复失败，也要记录错误信息
+                        String errorMessage = "AI回复失败：" + error.getMessage();
+                        chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                        incrementAppTurnCount(app);
+                    }
                 });
+    }
+
+    private void incrementAppTurnCount(App app) {
+        // 应用的对话轮数增加1
+        App updateApp = new App();
+        updateApp.setId(app.getId());
+        updateApp.setTurnCount(app.getTurnCount() + 1);
+        this.updateById(updateApp);
     }
 
     @Override
@@ -219,6 +261,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
             // 删除关联的对话历史
             chatHistoryService.deleteByAppId(id);
+
+            // 删除 Redis 中的缓存
+            redisChatMemoryStore.deleteMessages(id);
         } catch (IORuntimeException e) {
             // 记录日志但是不阻止应用删除
             log.error("删除应用生成和部署的代码文件失败：{}", e.getMessage());

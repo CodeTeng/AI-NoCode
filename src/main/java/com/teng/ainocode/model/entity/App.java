@@ -46,6 +46,7 @@ public class App implements Serializable {
     /**
      * 应用封面
      */
+    @Column("cover")
     private String cover;
 
     /**
@@ -75,7 +76,14 @@ public class App implements Serializable {
     /**
      * 优先级
      */
+    @Column("priority")
     private Integer priority;
+
+    /**
+     * 对话轮数
+     */
+    @Column("turnCount")
+    private Integer turnCount;
 
     /**
      * 创建用户id

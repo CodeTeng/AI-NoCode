@@ -1,6 +1,7 @@
 package com.teng.ainocode.core.facade;
 
 import com.teng.ainocode.ai.AiCodeGeneratorService;
+import com.teng.ainocode.ai.AiCodeGeneratorServiceFactory;
 import com.teng.ainocode.ai.model.HtmlCodeResult;
 import com.teng.ainocode.ai.model.MultiFileCodeResult;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
@@ -10,6 +11,7 @@ import com.teng.ainocode.exception.BusinessException;
 import com.teng.ainocode.exception.ErrorCode;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -24,7 +26,7 @@ import java.io.File;
 @Slf4j
 public class AiCodeGeneratorFacade {
     @Resource
-    private AiCodeGeneratorService aiCodeGeneratorService;
+    private AiCodeGeneratorServiceFactory aiCodeGeneratorServiceFactory;
 
     /**
      * 统一入口：根据类型生成并保存代码
@@ -34,9 +36,9 @@ public class AiCodeGeneratorFacade {
      * @return 保存的目录
      */
     public File generateAndSaveCode(String userMessage, CodeGenTypeEnum codeGenTypeEnum, Long appId) {
-        if (codeGenTypeEnum == null) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成类型为空");
-        }
+        checkParams(userMessage, codeGenTypeEnum, appId);
+        // 根据 appId 获取对应的 AI 服务实例
+        AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId);
         return switch (codeGenTypeEnum) {
             case HTML -> {
                 HtmlCodeResult result = aiCodeGeneratorService.generateHtmlCode(userMessage);
@@ -53,6 +55,18 @@ public class AiCodeGeneratorFacade {
         };
     }
 
+    private void checkParams(String userMessage, CodeGenTypeEnum codeGenTypeEnum, Long appId) {
+        if (codeGenTypeEnum == null) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成类型为空");
+        }
+        if (appId == null || appId <= 0) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "appId为空");
+        }
+        if (StringUtils.isBlank(userMessage)) {
+            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "用户提示词为空");
+        }
+    }
+
     /**
      * 统一入口：根据类型生成并保存代码 (流式)
      * @param userMessage 用户提示词
@@ -61,9 +75,9 @@ public class AiCodeGeneratorFacade {
      * @return 保存的目录
      */
     public Flux<String> generateAndSaveCodeStream(String userMessage, CodeGenTypeEnum codeGenTypeEnum, Long appId) {
-        if (codeGenTypeEnum == null) {
-            throw new BusinessException(ErrorCode.SYSTEM_ERROR, "生成类型为空");
-        }
+        checkParams(userMessage, codeGenTypeEnum, appId);
+        // 根据 appId 获取对应的 AI 服务实例
+        AiCodeGeneratorService aiCodeGeneratorService = aiCodeGeneratorServiceFactory.getAiCodeGeneratorService(appId);
         return switch (codeGenTypeEnum) {
             case HTML -> {
                 Flux<String> codeStream = aiCodeGeneratorService.generateHtmlCodeStream(userMessage);

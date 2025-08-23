@@ -2,11 +2,13 @@ package com.teng.ainocode.ai;
 
 import com.teng.ainocode.ai.model.HtmlCodeResult;
 import com.teng.ainocode.ai.model.MultiFileCodeResult;
+import dev.langchain4j.service.MemoryId;
 import dev.langchain4j.service.SystemMessage;
+import dev.langchain4j.service.UserMessage;
 import reactor.core.publisher.Flux;
 
 /**
- * @description:
+ * @description: AI 代码生成服务
  * @author: ~teng~
  * @date: 2025/8/18 16:49
  */
@@ -42,4 +44,12 @@ public interface AiCodeGeneratorService {
      */
     @SystemMessage(fromResource = "prompt/codegen-multi-file-system-prompt.txt")
     Flux<String> generateMultiFileCodeStream(String userMessage);
+
+    /**
+     * 测试对话记忆
+     * @param memoryId 记忆id
+     * @param userMessage 用户消息
+     * @return 生成的代码结果
+     */
+    HtmlCodeResult generateHtmlCodeWithChatMemory(@MemoryId int memoryId, @UserMessage String userMessage);
 }
