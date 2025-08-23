@@ -3,6 +3,8 @@ package com.teng.ainocode.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
+import cn.hutool.core.io.IORuntimeException;
+import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
@@ -16,12 +18,16 @@ import com.teng.ainocode.model.dto.app.AppQueryRequest;
 import com.teng.ainocode.model.entity.App;
 import com.teng.ainocode.mapper.AppMapper;
 import com.teng.ainocode.model.entity.User;
+import com.teng.ainocode.model.enums.ChatHistoryMessageTypeEnum;
 import com.teng.ainocode.model.vo.app.AppVO;
 import com.teng.ainocode.model.vo.user.UserVO;
 import com.teng.ainocode.service.AppService;
+import com.teng.ainocode.service.ChatHistoryService;
 import com.teng.ainocode.service.UserService;
 import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
@@ -40,11 +46,15 @@ import java.util.stream.Collectors;
  */
 @Service
 public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppService {
+    private static final Logger log = LoggerFactory.getLogger(AppServiceImpl.class);
     @Resource
     private UserService userService;
 
     @Resource
     private AiCodeGeneratorFacade aiCodeGeneratorFacade;
+
+    @Resource
+    private ChatHistoryService chatHistoryService;
 
     @Override
     public AppVO getAppVO(App app) {
@@ -124,7 +134,27 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         String codeGenType = app.getCodeGenType();
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
         ThrowUtils.throwIf(codeGenTypeEnum == null, ErrorCode.PARAMS_ERROR, "不支持的代码生成类型");
-        return aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+        // 添加用户消息到对话历史
+        chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
+        Flux<String> contentFlux = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+        StringBuilder aiResponseBuilder = new StringBuilder();
+        return contentFlux
+                .map(chunk -> {
+                    aiResponseBuilder.append(chunk);
+                    return chunk;
+                })
+                .doOnComplete(() -> {
+                    // 流式响应完成后，添加AI消息到对话历史
+                    String aiResponse = aiResponseBuilder.toString();
+                    if (StringUtils.isNotBlank(aiResponse)) {
+                        chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    }
+                })
+                .doOnError(error -> {
+                    // 如果AI回复失败，也要记录错误信息
+                    String errorMessage = "AI回复失败：" + error.getMessage();
+                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                });
     }
 
     @Override
@@ -166,4 +196,36 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         ThrowUtils.throwIf(!updateResult, ErrorCode.SYSTEM_ERROR, "更新应用部署信息失败");
         return String.format("%s/%s/", AppConstant.CODE_DEPLOY_HOST, deployKey);
     }
+
+    @Override
+    public boolean deleteApp(App app) {
+        if (ObjectUtil.isNull(app)) {
+            return false;
+        }
+        Long id = app.getId();
+        if (ObjectUtil.isNull(id) || id <= 0) {
+            return false;
+        }
+        try {
+            // 删除应用创建和部署的代码
+            String sourceDirName = app.getCodeGenType() + "_" + id;
+            String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
+            FileUtil.del(sourceDirPath);
+            String deployKey = app.getDeployKey();
+            if (StringUtils.isNotBlank(deployKey)) {
+                String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
+                FileUtil.del(deployDirPath);
+            }
+
+            // 删除关联的对话历史
+            chatHistoryService.deleteByAppId(id);
+        } catch (IORuntimeException e) {
+            // 记录日志但是不阻止应用删除
+            log.error("删除应用生成和部署的代码文件失败：{}", e.getMessage());
+        } catch (Exception e) {
+            log.error("删除应用关联对话历史失败：{}", e.getMessage());
+        }
+        return this.removeById(id);
+    }
+
 }

@@ -2,7 +2,6 @@ package com.teng.ainocode.controller;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.io.IORuntimeException;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
@@ -189,20 +188,7 @@ public class AppController {
         if (!oldApp.getUserId().equals(loginUser.getId()) && !UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole())) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
         }
-        boolean result = appService.removeById(id);
-        // 同时删除创建的应用和部署的应用
-        try {
-            String sourceDirName = oldApp.getCodeGenType() + "_" + id;
-            String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
-            FileUtil.del(sourceDirPath);
-            String deployKey = oldApp.getDeployKey();
-            if (StringUtils.isNotBlank(deployKey)) {
-                String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
-                FileUtil.del(deployDirPath);
-            }
-        } catch (Exception e) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "删除文件失败");
-        }
+        boolean result = appService.deleteApp(oldApp);
         return ResultUtils.success(result);
     }
 
@@ -292,20 +278,7 @@ public class AppController {
         // 判断是否存在
         App oldApp = appService.getById(id);
         ThrowUtils.throwIf(oldApp == null, ErrorCode.NOT_FOUND_ERROR);
-        boolean result = appService.removeById(id);
-        // 同时删除创建的应用和部署的应用
-        try {
-            String sourceDirName = oldApp.getCodeGenType() + "_" + id;
-            String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
-            FileUtil.del(sourceDirPath);
-            String deployKey = oldApp.getDeployKey();
-            if (StringUtils.isNotBlank(deployKey)) {
-                String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
-                FileUtil.del(deployDirPath);
-            }
-        } catch (Exception e) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "删除文件失败");
-        }
+        boolean result = appService.deleteApp(oldApp);
         return ResultUtils.success(result);
     }
 
