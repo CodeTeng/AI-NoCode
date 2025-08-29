@@ -7,10 +7,13 @@ import cn.hutool.core.io.IORuntimeException;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.mybatisflex.core.update.UpdateChain;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
 import com.teng.ainocode.constant.AppConstant;
+import com.teng.ainocode.core.builder.VueProjectBuilder;
 import com.teng.ainocode.core.facade.AiCodeGeneratorFacade;
+import com.teng.ainocode.core.handler.StreamHandlerExecutor;
 import com.teng.ainocode.exception.BusinessException;
 import com.teng.ainocode.exception.ErrorCode;
 import com.teng.ainocode.exception.ThrowUtils;
@@ -38,11 +41,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
- * 应用 服务层实现。
+ * 应用 服务层实现
  *
  * @author ~teng~
  */
@@ -60,6 +62,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Resource
     private RedisChatMemoryStore redisChatMemoryStore;
+
+    @Resource
+    private StreamHandlerExecutor streamHandlerExecutor;
+
+    @Resource
+    private VueProjectBuilder vueProjectBuilder;
 
     @Override
     public AppVO getAppVO(App app) {
@@ -144,59 +152,10 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
         // 添加用户消息到对话历史
         chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
-
         // 生成流式代码
-        Flux<String> contentFlux = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
-        StringBuilder aiResponseBuilder = new StringBuilder();
-        AtomicBoolean isCancelled = new AtomicBoolean(false);
-        return contentFlux
-                .map(chunk -> {
-                    // 检查是否已被取消，如果取消则终止流
-                    if (isCancelled.get()) {
-                        throw new BusinessException(ErrorCode.OPERATION_ERROR, "生成已被终止");
-                    }
-                    aiResponseBuilder.append(chunk);
-                    return chunk;
-                })
-                .doOnCancel(() -> {
-                    isCancelled.set(true);
-                    String cancelledMessage = !aiResponseBuilder.isEmpty()
-                            ? aiResponseBuilder + "\n生成已被用户中断"
-                            : "生成已被用户取消";
-
-                    chatHistoryService.addChatMessage(
-                            appId,
-                            cancelledMessage,
-                            ChatHistoryMessageTypeEnum.AI.getValue(),
-                            loginUser.getId()
-                    );
-                    incrementAppTurnCount(app);
-                })
-                .doOnComplete(() -> {
-                    // 流式响应完成后，添加AI消息到对话历史
-                    String aiResponse = aiResponseBuilder.toString();
-                    if (StringUtils.isNotBlank(aiResponse)) {
-                        chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
-                    }
-                    incrementAppTurnCount(app);
-                })
-                .doOnError(error -> {
-                    // 只有非取消的错误才记录为失败
-                    if (!isCancelled.get()) {
-                        // 如果AI回复失败，也要记录错误信息
-                        String errorMessage = "AI回复失败：" + error.getMessage();
-                        chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
-                        incrementAppTurnCount(app);
-                    }
-                });
-    }
-
-    private void incrementAppTurnCount(App app) {
-        // 应用的对话轮数增加1
-        App updateApp = new App();
-        updateApp.setId(app.getId());
-        updateApp.setTurnCount(app.getTurnCount() + 1);
-        this.updateById(updateApp);
+        Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+        // 收集 AI 响应内容并在完成后记录到对话历史
+        return streamHandlerExecutor.doExecute(codeStream, appId, loginUser, codeGenTypeEnum);
     }
 
     @Override
@@ -223,6 +182,18 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         if (!sourceDir.exists() || !sourceDir.isDirectory()) {
             throw new BusinessException(ErrorCode.SYSTEM_ERROR, "应用代码不存在，应先生成代码");
         }
+        // VUE 项目特殊处理：执行构建
+        if (CodeGenTypeEnum.VUE_PROJECT.getValue().equals(codeGenType)) {
+            boolean buildSuccess = vueProjectBuilder.buildProject(sourceDirPath);
+            ThrowUtils.throwIf(!buildSuccess, ErrorCode.SYSTEM_ERROR, "Vue 项目构建失败，请检查代码和依赖");
+            // 检查 dist 目录是否存在
+            File distDir = new File(sourceDirPath, "dist");
+            ThrowUtils.throwIf(!distDir.exists(), ErrorCode.SYSTEM_ERROR, "Vue 项目构建完成但未生成 dist 目录");
+            // 将 dist 目录作为部署源
+            sourceDir = distDir;
+            log.info("Vue 项目构建成功，将部署 dist 目录：{}", distDir.getAbsolutePath());
+        }
+
         // 复制文件到部署目录
         String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
         try {
@@ -273,4 +244,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         return this.removeById(id);
     }
 
+    @Override
+    public void incrementAppTurnCount(Long appId) {
+        // 应用的对话轮数增加1
+        UpdateChain.of(App.class)
+                .setRaw(App::getTurnCount, "turnCount + 1")
+                .where(App::getId).eq(appId)
+                .update();
+    }
 }

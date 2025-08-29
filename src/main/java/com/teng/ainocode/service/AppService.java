@@ -45,4 +45,10 @@ public interface AppService extends IService<App> {
      * @return true or false
      */
     boolean deleteApp(App app);
+
+    /**
+     * 增加应用对话轮数
+     * @param appId 应用id
+     */
+    void incrementAppTurnCount(Long appId);
 }

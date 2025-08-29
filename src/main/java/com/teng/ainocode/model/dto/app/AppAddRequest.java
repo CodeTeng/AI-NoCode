@@ -14,6 +14,11 @@ public class AppAddRequest implements Serializable {
      */
     private String initPrompt;
 
+    /**
+     * 生成代码类型
+     */
+    private String genCodeType;
+
     private static final long serialVersionUID = 1L;
 }
 
