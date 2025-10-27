@@ -2,6 +2,7 @@ package com.teng.ainocode.service;
 
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.service.IService;
+import com.teng.ainocode.model.dto.app.AppAddRequest;
 import com.teng.ainocode.model.dto.app.AppQueryRequest;
 import com.teng.ainocode.model.entity.App;
 import com.teng.ainocode.model.entity.User;
@@ -51,4 +52,12 @@ public interface AppService extends IService<App> {
      * @param appId 应用id
      */
     void incrementAppTurnCount(Long appId);
+
+    /**
+     * 创建应用
+     * @param appAddRequest 请求
+     * @param loginUser 当前登录用户
+     * @return 应用id
+     */
+    Long createApp(AppAddRequest appAddRequest, User loginUser);
 }
