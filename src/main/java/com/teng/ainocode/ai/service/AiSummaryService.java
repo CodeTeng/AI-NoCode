@@ -1,4 +1,4 @@
-package com.teng.ainocode.ai;
+package com.teng.ainocode.ai.service;
 
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.service.SystemMessage;

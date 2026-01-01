@@ -1,5 +1,6 @@
-package com.teng.ainocode.ai;
+package com.teng.ainocode.ai.factory;
 
+import com.teng.ainocode.ai.service.AiCodeGenTypeRoutingService;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.service.AiServices;
 import jakarta.annotation.Resource;

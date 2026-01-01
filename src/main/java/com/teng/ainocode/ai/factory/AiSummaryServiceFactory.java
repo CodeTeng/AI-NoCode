@@ -1,5 +1,6 @@
-package com.teng.ainocode.ai;
+package com.teng.ainocode.ai.factory;
 
+import com.teng.ainocode.ai.service.AiSummaryService;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.chat.ChatModel;

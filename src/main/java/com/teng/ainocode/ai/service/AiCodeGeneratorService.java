@@ -1,4 +1,4 @@
-package com.teng.ainocode.ai;
+package com.teng.ainocode.ai.service;
 
 import com.teng.ainocode.ai.model.HtmlCodeResult;
 import com.teng.ainocode.ai.model.MultiFileCodeResult;

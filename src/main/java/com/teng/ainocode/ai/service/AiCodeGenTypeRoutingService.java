@@ -1,4 +1,4 @@
-package com.teng.ainocode.ai;
+package com.teng.ainocode.ai.service;
 
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
 import dev.langchain4j.service.SystemMessage;

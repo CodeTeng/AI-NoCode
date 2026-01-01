@@ -1,9 +1,11 @@
-package com.teng.ainocode.ai;
+package com.teng.ainocode.ai.factory;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.json.JSONUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.teng.ainocode.ai.service.AiCodeGeneratorService;
+import com.teng.ainocode.ai.service.AiSummaryService;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
 import com.teng.ainocode.ai.tools.ToolManager;
 import com.teng.ainocode.exception.BusinessException;
