@@ -9,7 +9,8 @@ import cn.hutool.core.util.RandomUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.update.UpdateChain;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
-import com.teng.ainocode.ai.AiCodeGenTypeRoutingService;
+import com.teng.ainocode.ai.service.AiAppNameGeneratorService;
+import com.teng.ainocode.ai.service.AiCodeGenTypeRoutingService;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
 import com.teng.ainocode.constant.AppConstant;
 import com.teng.ainocode.core.builder.VueProjectBuilder;
@@ -44,6 +45,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -78,6 +83,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Resource
     private AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
+
+    @Resource
+    private AiAppNameGeneratorService aiAppNameGeneratorService;
+
+    @Resource(name = "aiTaskExecutor")
+    private ThreadPoolExecutor aiTaskExecutor;
 
     @Override
     public AppVO getAppVO(App app) {
@@ -287,15 +298,37 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         App app = new App();
         BeanUtil.copyProperties(appAddRequest, app);
         app.setUserId(loginUser.getId());
-        // 应用名称暂时为 initPrompt 前 12 位
-        app.setAppName(initPrompt.substring(0, Math.min(initPrompt.length(), 12)));
-        // 使用 AI 智能选择代码生成类型
-        CodeGenTypeEnum selectedCodeGenType = aiCodeGenTypeRoutingService.routeCodeGenType(initPrompt);
-        app.setCodeGenType(selectedCodeGenType.getValue());
-        // 插入数据库
-        boolean result = this.save(app);
-        ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
-        log.info("应用创建成功，ID: {}, 类型: {}", app.getId(), selectedCodeGenType.getValue());
-        return app.getId();
+
+        // 异步执行 AI 任务
+        CompletableFuture<String> appNameFuture = CompletableFuture.supplyAsync(
+                () -> aiAppNameGeneratorService.generateAppName(initPrompt), aiTaskExecutor);
+        CompletableFuture<CodeGenTypeEnum> codeGenTypeFuture = CompletableFuture.supplyAsync(
+                () -> aiCodeGenTypeRoutingService.routeCodeGenType(initPrompt), aiTaskExecutor);
+        CompletableFuture<Void> allTasksFuture = CompletableFuture.allOf(appNameFuture, codeGenTypeFuture);
+
+        try {
+            allTasksFuture.get(5L, TimeUnit.SECONDS);
+
+            // 获取异步任务结果
+            String generatedAppName = appNameFuture.get();
+            CodeGenTypeEnum selectedCodeGenType = codeGenTypeFuture.get();
+
+            app.setAppName(generatedAppName);
+            app.setCodeGenType(selectedCodeGenType.getValue());
+
+            // 插入数据库
+            boolean result = this.save(app);
+            ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+            log.info("应用创建成功，ID: {}, 类型: {}", app.getId(), selectedCodeGenType.getValue());
+            return app.getId();
+        } catch (Exception e) {
+            log.error("创建 APP 异常", e);
+            app.setAppName("未命名应用");
+            app.setCodeGenType(CodeGenTypeEnum.HTML.getValue());
+            boolean result = this.save(app);
+            ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
+            log.info("应用创建成功，ID: {}, 类型: {}", app.getId(), CodeGenTypeEnum.HTML.getValue());
+            return app.getId();
+        }
     }
 }
