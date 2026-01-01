@@ -100,8 +100,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         // 2. 加密
         String encryptPassword = getEncryptPassword(userPassword);
         // 查询用户是否存在
-        QueryWrapper queryWrapper = QueryWrapper.create().eq(User::getUserAccount, userAccount)
-                .eq(User::getUserPassword, encryptPassword);
+        QueryWrapper queryWrapper = QueryWrapper.create().eq(User::getUserAccount, userAccount).eq(User::getUserPassword, encryptPassword);
         User user = this.getOne(queryWrapper);
         // 用户不存在
         if (user == null) {

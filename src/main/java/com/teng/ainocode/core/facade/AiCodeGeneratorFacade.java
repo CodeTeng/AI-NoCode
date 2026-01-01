@@ -1,8 +1,8 @@
 package com.teng.ainocode.core.facade;
 
 import cn.hutool.json.JSONUtil;
-import com.teng.ainocode.ai.AiCodeGeneratorService;
-import com.teng.ainocode.ai.AiCodeGeneratorServiceFactory;
+import com.teng.ainocode.ai.service.AiCodeGeneratorService;
+import com.teng.ainocode.ai.factory.AiCodeGeneratorServiceFactory;
 import com.teng.ainocode.ai.model.HtmlCodeResult;
 import com.teng.ainocode.ai.model.MultiFileCodeResult;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
@@ -14,7 +14,6 @@ import com.teng.ainocode.core.parser.CodeParserExecutor;
 import com.teng.ainocode.core.saver.CodeFileSaverExecutor;
 import com.teng.ainocode.exception.BusinessException;
 import com.teng.ainocode.exception.ErrorCode;
-import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.service.TokenStream;
 import dev.langchain4j.service.tool.ToolExecution;

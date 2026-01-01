@@ -1,7 +1,7 @@
 package com.teng.ainocode;
 
-import com.teng.ainocode.ai.AiCodeGeneratorService;
-import com.teng.ainocode.ai.AiCodeGeneratorServiceFactory;
+import com.teng.ainocode.ai.service.AiCodeGeneratorService;
+import com.teng.ainocode.ai.factory.AiCodeGeneratorServiceFactory;
 import com.teng.ainocode.ai.model.HtmlCodeResult;
 import com.teng.ainocode.ai.model.MultiFileCodeResult;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
