@@ -61,51 +61,41 @@ public class JsonMessageStreamHandler {
         StringBuilder chatHistoryStringBuilder = new StringBuilder();
         // 用于跟踪已经见过的工具ID，判断是否是第一次调用
         Set<String> seenToolIds = new HashSet<>();
-        AtomicBoolean isCancelled = new AtomicBoolean(false);
         return originFlux
                 .map(chunk -> {
-                    // 检查是否已被取消，如果取消则终止流
-                    if (isCancelled.get()) {
-                        throw new BusinessException(ErrorCode.OPERATION_ERROR, "生成已被终止");
-                    }
                     // 解析每个 JSON 消息块
                     return handleJsonMessageChunk(chunk, chatHistoryStringBuilder, seenToolIds);
                 })
                 .filter(StrUtil::isNotEmpty) // 过滤空字串
-                .doOnCancel(() -> {
-                    isCancelled.set(true);
-                    String cancelledMessage = !chatHistoryStringBuilder.isEmpty()
-                            ? chatHistoryStringBuilder + "\n生成已被用户中断"
-                            : "生成已被用户取消";
-
-                    chatHistoryService.addChatMessage(
-                            appId,
-                            cancelledMessage,
-                            ChatHistoryMessageTypeEnum.AI.getValue(),
-                            loginUser.getId()
-                    );
-                    appService.incrementAppTurnCount(appId);
-                })
+//                .doOnCancel(() -> {
+//                    isCancelled.set(true);
+//                    String cancelledMessage = !chatHistoryStringBuilder.isEmpty()
+//                            ? chatHistoryStringBuilder + "\n生成已被用户中断"
+//                            : "生成已被用户取消";
+//
+//                    chatHistoryService.addChatMessage(
+//                            appId,
+//                            cancelledMessage,
+//                            ChatHistoryMessageTypeEnum.AI.getValue(),
+//                            loginUser.getId()
+//                    );
+//                    appService.incrementAppTurnCount(appId);
+//                })
                 .doOnComplete(() -> {
                     // 流式响应完成后，添加 AI 消息到对话历史
                     String aiResponse = chatHistoryStringBuilder.toString();
-                    if (StringUtils.isNotBlank(aiResponse)) {
-                        chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
-                    }
+                    chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
                     appService.incrementAppTurnCount(appId);
-                    // 异步构造 Vue 项目
-                    String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator +
-                            CodeGenTypeEnum.VUE_PROJECT.getValue() + "_" + appId;
-                    vueProjectBuilder.buildProjectAsync(projectPath);
+//                    // 异步构造 Vue 项目
+//                    String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator +
+//                            CodeGenTypeEnum.VUE_PROJECT.getValue() + "_" + appId;
+//                    vueProjectBuilder.buildProjectAsync(projectPath);
                 })
                 .doOnError(error -> {
-                    // 只有非取消的错误才记录为失败
-                    if (!isCancelled.get()) {
-                        // 如果AI回复失败，也要记录错误信息
-                        String errorMessage = "AI回复失败：" + error.getMessage();
-                        chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
-                        appService.incrementAppTurnCount(appId);
-                    }
+                    // 如果AI回复失败，也要记录错误信息
+                    String errorMessage = "AI回复失败：" + error.getMessage();
+                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    appService.incrementAppTurnCount(appId);
                 });
     }
 
@@ -139,7 +129,9 @@ public class JsonMessageStreamHandler {
                 if (toolId != null && !seenToolIds.contains(toolId)) {
                     // 第一次调用这个工具，记录 ID 并完整返回工具信息
                     seenToolIds.add(toolId);
+                    // 根据工具名称获取工具实例
                     BaseTool tool = toolManager.getTool(toolName);
+                    // 返回格式化的工具调用信息
                     return tool.generateToolRequestResponse();
                 } else {
                     // 不是第一次调用这个工具，直接返回空

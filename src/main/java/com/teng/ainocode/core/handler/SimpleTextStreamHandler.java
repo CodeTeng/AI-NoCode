@@ -40,47 +40,37 @@ public class SimpleTextStreamHandler {
      */
     public Flux<String> handle(Flux<String> originFlux, long appId, User loginUser) {
         StringBuilder aiResponseBuilder = new StringBuilder();
-        AtomicBoolean isCancelled = new AtomicBoolean(false);
         return originFlux
                 .map(chunk -> {
-                    // 检查是否已被取消，如果取消则终止流
-                    if (isCancelled.get()) {
-                        throw new BusinessException(ErrorCode.OPERATION_ERROR, "生成已被终止");
-                    }
                     // 收集AI响应内容
                     aiResponseBuilder.append(chunk);
                     return chunk;
                 })
-                .doOnCancel(() -> {
-                    isCancelled.set(true);
-                    String cancelledMessage = !aiResponseBuilder.isEmpty()
-                            ? aiResponseBuilder + "\n生成已被用户中断"
-                            : "生成已被用户取消";
-
-                    chatHistoryService.addChatMessage(
-                            appId,
-                            cancelledMessage,
-                            ChatHistoryMessageTypeEnum.AI.getValue(),
-                            loginUser.getId()
-                    );
-                    appService.incrementAppTurnCount(appId);
-                })
+//                .doOnCancel(() -> {
+//                    isCancelled.set(true);
+//                    String cancelledMessage = !aiResponseBuilder.isEmpty()
+//                            ? aiResponseBuilder + "\n生成已被用户中断"
+//                            : "生成已被用户取消";
+//
+//                    chatHistoryService.addChatMessage(
+//                            appId,
+//                            cancelledMessage,
+//                            ChatHistoryMessageTypeEnum.AI.getValue(),
+//                            loginUser.getId()
+//                    );
+//                    appService.incrementAppTurnCount(appId);
+//                })
                 .doOnComplete(() -> {
                     // 流式响应完成后，添加AI消息到对话历史
                     String aiResponse = aiResponseBuilder.toString();
-                    if (StringUtils.isNotBlank(aiResponse)) {
-                        chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
-                    }
+                    chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
                     appService.incrementAppTurnCount(appId);
                 })
                 .doOnError(error -> {
-                    // 只有非取消的错误才记录为失败
-                    if (!isCancelled.get()) {
-                        // 如果AI回复失败，也要记录错误信息
-                        String errorMessage = "AI回复失败：" + error.getMessage();
-                        chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
-                        appService.incrementAppTurnCount(appId);
-                    }
+                    // 如果AI回复失败，也要记录错误信息
+                    String errorMessage = "AI回复失败：" + error.getMessage();
+                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    appService.incrementAppTurnCount(appId);
                 });
     }
 }

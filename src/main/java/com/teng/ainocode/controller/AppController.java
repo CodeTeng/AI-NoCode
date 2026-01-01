@@ -5,7 +5,6 @@ import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
-import com.teng.ainocode.ai.manager.AiCodeGeneratorManager;
 import com.teng.ainocode.annotation.AuthCheck;
 import com.teng.ainocode.common.BaseResponse;
 import com.teng.ainocode.common.DeleteRequest;
@@ -50,9 +49,6 @@ public class AppController {
     private UserService userService;
 
     @Resource
-    private AiCodeGeneratorManager aiCodeGeneratorManager;
-
-    @Resource
     private ProjectDownloadService projectDownloadService;
 
     /**
@@ -74,8 +70,6 @@ public class AppController {
         Flux<String> contentFlux = appService.chatToGenCode(appId, message, loginUser);
 
         return contentFlux
-                // 当流被前端订阅时，自动注册Subscription到任务管理器
-                .doOnSubscribe(subscription -> aiCodeGeneratorManager.registerCodeGen(appId, subscription))
                 .map(chunk -> {
                     // 以 Json 格式返回
                     Map<String, String> wrapper = Map.of("d", chunk);
@@ -85,7 +79,7 @@ public class AppController {
                 .concatWith(Mono.just(
                         // 发送结束事件
                         ServerSentEvent.<String>builder().event("done").data("").build()
-                )).doFinally(signalType -> aiCodeGeneratorManager.removeCodeGen(appId));
+                ));
     }
 
     /**
@@ -99,9 +93,8 @@ public class AppController {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用id无效");
         User loginUser = userService.getLoginUser(request);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
-        // 停止生成代码
-        boolean result = aiCodeGeneratorManager.cancelCodeGen(appId);
-        return ResultUtils.success(result);
+        // 停止生成代码 TODO
+        return ResultUtils.success(true);
     }
 
     /**
