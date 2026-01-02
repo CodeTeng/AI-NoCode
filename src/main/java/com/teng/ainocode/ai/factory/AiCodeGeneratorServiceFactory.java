@@ -4,6 +4,8 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.json.JSONUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.teng.ainocode.ai.guardrail.PromptSafetyInputGuardrail;
+import com.teng.ainocode.ai.guardrail.RetryOutputGuardrail;
 import com.teng.ainocode.ai.service.AiCodeGeneratorService;
 import com.teng.ainocode.ai.service.AiSummaryService;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
@@ -116,6 +118,7 @@ public class AiCodeGeneratorServiceFactory {
                                         "Error: there is no tool called " + toolExecutionRequest.name())
                         )
                         .maxSequentialToolsInvocations(30)  // 最多连续调用 30 次工具
+                        .inputGuardrails(new PromptSafetyInputGuardrail())  // 添加输入护轨
                         .build();
             }
             // HTML 和多文件生成使用默认模型
@@ -127,6 +130,7 @@ public class AiCodeGeneratorServiceFactory {
                         .chatModel(chatModel)
                         .streamingChatModel(openAiStreamingChatModel)
                         .chatMemory(chatMemory)
+                        .inputGuardrails(new PromptSafetyInputGuardrail())  // 添加输入护轨
                         .build();
             }
             default -> throw new BusinessException(ErrorCode.SYSTEM_ERROR,
