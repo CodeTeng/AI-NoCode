@@ -18,6 +18,8 @@ import com.teng.ainocode.model.dto.app.*;
 import com.teng.ainocode.model.entity.App;
 import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.vo.app.AppVO;
+import com.teng.ainocode.ratelimter.annotation.RateLimit;
+import com.teng.ainocode.ratelimter.enums.RateLimitType;
 import com.teng.ainocode.service.AppService;
 import com.teng.ainocode.service.ProjectDownloadService;
 import com.teng.ainocode.service.UserService;
@@ -60,6 +62,7 @@ public class AppController {
      * @return 生成结果流
      */
     @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam("appId") Long appId,
                                                        @RequestParam("message") String message,
                                                        HttpServletRequest request) {
