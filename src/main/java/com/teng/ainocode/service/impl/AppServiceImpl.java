@@ -9,6 +9,8 @@ import cn.hutool.core.util.RandomUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.update.UpdateChain;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
+import com.teng.ainocode.ai.factory.AiAppNameGeneratorServiceFactory;
+import com.teng.ainocode.ai.factory.AiCodeGenTypeRoutingServiceFactory;
 import com.teng.ainocode.ai.service.AiAppNameGeneratorService;
 import com.teng.ainocode.ai.service.AiCodeGenTypeRoutingService;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
@@ -82,10 +84,10 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     private ScreenshotService screenshotService;
 
     @Resource
-    private AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService;
+    private AiCodeGenTypeRoutingServiceFactory aiCodeGenTypeRoutingServiceFactory;
 
     @Resource
-    private AiAppNameGeneratorService aiAppNameGeneratorService;
+    private AiAppNameGeneratorServiceFactory aiAppNameGeneratorServiceFactory;
 
     @Resource(name = "aiTaskExecutor")
     private ThreadPoolExecutor aiTaskExecutor;
@@ -298,7 +300,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         App app = new App();
         BeanUtil.copyProperties(appAddRequest, app);
         app.setUserId(loginUser.getId());
-
+        // 使用 AI 智能选择代码生成类型（多例模式）
+        AiCodeGenTypeRoutingService aiCodeGenTypeRoutingService = aiCodeGenTypeRoutingServiceFactory.createAiCodeGenTypeRoutingService();
+        AiAppNameGeneratorService aiAppNameGeneratorService = aiAppNameGeneratorServiceFactory.createAiAppNameGeneratorService();
         // 异步执行 AI 任务
         CompletableFuture<String> appNameFuture = CompletableFuture.supplyAsync(
                 () -> aiAppNameGeneratorService.generateAppName(initPrompt), aiTaskExecutor);
