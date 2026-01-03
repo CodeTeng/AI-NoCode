@@ -29,6 +29,8 @@ import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.enums.ChatHistoryMessageTypeEnum;
 import com.teng.ainocode.model.vo.app.AppVO;
 import com.teng.ainocode.model.vo.user.UserVO;
+import com.teng.ainocode.monitor.MonitorContext;
+import com.teng.ainocode.monitor.MonitorContextHolder;
 import com.teng.ainocode.service.AppService;
 import com.teng.ainocode.service.ChatHistoryService;
 import com.teng.ainocode.service.ScreenshotService;
@@ -175,10 +177,21 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
         // 添加用户消息到对话历史
         chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
+        // 设置监控上下文
+        MonitorContextHolder.setContext(
+                MonitorContext.builder()
+                        .userId(loginUser.getId().toString())
+                        .appId(appId.toString())
+                        .build()
+        );
         // 生成流式代码
         Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
         // 收集 AI 响应内容并在完成后记录到对话历史
-        return streamHandlerExecutor.doExecute(codeStream, appId, loginUser, codeGenTypeEnum);
+        return streamHandlerExecutor.doExecute(codeStream, appId, loginUser, codeGenTypeEnum)
+                .doFinally(signalType -> {
+                    // 流结束时清理
+                    MonitorContextHolder.clearContext();
+                });
     }
 
     @Override
