@@ -62,6 +62,24 @@ public class ChatHistory implements Serializable {
     private Long userId;
 
     /**
+     * 消息状态 0正常 1手动中断 2AI异常中断
+     */
+    @Column("status")
+    private Integer status;
+
+    /**
+     * 消息类型(text,image)
+     */
+    @Column("type")
+    private String type;
+
+    /**
+     * 相同消息字符
+     */
+    @Column("onlyId")
+    private String onlyId;
+
+    /**
      * 父消息id（用于上下文关联）
      */
     @Column("parentId")

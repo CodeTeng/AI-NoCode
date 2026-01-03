@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.teng.ainocode.mapper.AppUserMapper">
+
+    <resultMap id="BaseResultMap" type="com.teng.ainocode.model.entity.AppUser">
+            <id property="id" column="id" jdbcType="BIGINT"/>
+            <result property="appId" column="appId" jdbcType="BIGINT"/>
+            <result property="userId" column="userId" jdbcType="BIGINT"/>
+            <result property="appRole" column="appRole" jdbcType="VARCHAR"/>
+            <result property="createTime" column="createTime" jdbcType="TIMESTAMP"/>
+            <result property="updateTime" column="updateTime" jdbcType="TIMESTAMP"/>
+    </resultMap>
+
+    <sql id="Base_Column_List">
+        id,appId,userId,
+        appRole,createTime,updateTime
+    </sql>
+</mapper>

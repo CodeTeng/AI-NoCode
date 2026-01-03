@@ -11,7 +11,7 @@ create table if not exists user
     userName     varchar(256)                           null comment '用户昵称',
     userAvatar   varchar(1024)                          null comment '用户头像',
     userProfile  varchar(512)                           null comment '用户简介',
-    userRole     varchar(256) default 'user'            not null comment '用户角色：user/admin',
+    userRole     varchar(256) default 'user'            not null comment '用户角色：user/admin/member',
     editTime     datetime     default CURRENT_TIMESTAMP not null comment '编辑时间',
     createTime   datetime     default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime   datetime     default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
@@ -33,6 +33,9 @@ create table app
     priority     int      default 0                 not null comment '优先级',
     turnCount    int      default 0                 not null comment '对话轮数',
     userId       bigint                             not null comment '创建用户id',
+    isPublic     tinyint(1)                         not null default 0 comment '是否公开(0否，1是)',
+    isTeam       tinyint(1)                         not null default 0 comment '是否为团队应用(0否，1是)',
+    thumbCount   int      default 0 comment '点赞数',
     editTime     datetime default CURRENT_TIMESTAMP not null comment '编辑时间',
     createTime   datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime   datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
@@ -42,6 +45,21 @@ create table app
     INDEX idx_userId (userId)            -- 提升基于用户 ID 的查询性能
 ) comment '应用' collate = utf8mb4_unicode_ci;
 
+-- 空间用户关联表
+CREATE TABLE `app_user`
+(
+    `id`         bigint(20)  NOT NULL AUTO_INCREMENT COMMENT 'id',
+    `appId`      bigint(20)  NOT NULL COMMENT 'app id',
+    `userId`     bigint(20)  NOT NULL COMMENT '用户 id',
+    `appRole`    varchar(64) NOT NULL COMMENT 'app角色：viewer/editor/admin',
+    `createTime` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+    `updateTime` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) ON UPDATE CURRENT_TIMESTAMP(0) COMMENT '更新时间',
+    PRIMARY KEY (`id`) USING BTREE,
+    UNIQUE INDEX `uk_appId_userId` (`appId`, `userId`) USING BTREE,
+    INDEX `idx_appId` (`appId`) USING BTREE,
+    INDEX `idx_userId` (`userId`) USING BTREE
+) COLLATE = utf8mb4_unicode_ci COMMENT = '空间用户关联';
+
 -- 对话历史表
 create table chat_history
 (
@@ -49,7 +67,10 @@ create table chat_history
     message     text                               not null comment '消息',
     messageType varchar(32)                        not null comment 'user/ai',
     appId       bigint                             not null comment '应用id',
+    status      int(1)                             not null default 0 comment '消息状态 0正常 1手动中断 2AI异常中断',
     userId      bigint                             not null comment '创建用户id',
+    type        varchar(255)                       null comment '消息类型(text,image)',
+    onlyId      varchar(255)                       null comment '相同消息字符',
     parentId    bigint                             null comment '父消息id（用于上下文关联）',
     createTime  datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     updateTime  datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
@@ -59,3 +80,14 @@ create table chat_history
     INDEX idx_createTime (createTime),             -- 提升基于时间的查询性能
     INDEX idx_appId_createTime (appId, createTime) -- 游标查询核心索引
 ) comment '对话历史' collate = utf8mb4_unicode_ci;
+
+-- 应用点赞关联表
+CREATE TABLE `thumb`
+(
+    `id`         bigint(20)  NOT NULL AUTO_INCREMENT,
+    `userId`     bigint(20)  NOT NULL,
+    `appId`      bigint(20)  NOT NULL,
+    `createTime` datetime(0) NOT NULL DEFAULT CURRENT_TIMESTAMP(0) COMMENT '创建时间',
+    PRIMARY KEY (`id`) USING BTREE,
+    UNIQUE INDEX `idx_userId_appId` (`userId`, `appId`) USING BTREE
+) comment '应用点赞' COLLATE = utf8mb4_unicode_ci;

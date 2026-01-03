@@ -92,6 +92,24 @@ public class App implements Serializable {
     private Long userId;
 
     /**
+     * 是否公开(0否，1是)
+     */
+    @Column("isPublic")
+    private Integer isPublic;
+
+    /**
+     * 是否为团队应用(0否，1是)
+     */
+    @Column("isTeam")
+    private Integer isTeam;
+
+    /**
+     * 点赞数
+     */
+    @Column("thumbCount")
+    private Integer thumbCount;
+
+    /**
      * 编辑时间
      */
     @Column("editTime")
