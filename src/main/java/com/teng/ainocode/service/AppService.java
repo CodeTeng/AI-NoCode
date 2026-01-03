@@ -27,10 +27,11 @@ public interface AppService extends IService<App> {
      * 流式生成代码
      * @param appId 应用id
      * @param message 消息
+     * @param image 图片消息
      * @param loginUser 登录用户
      * @return 流式结果
      */
-    Flux<String> chatToGenCode(Long appId, String message, User loginUser);
+    Flux<String> chatToGenCode(Long appId, String message, List<String> image, User loginUser);
 
     /**
      * 部署应用

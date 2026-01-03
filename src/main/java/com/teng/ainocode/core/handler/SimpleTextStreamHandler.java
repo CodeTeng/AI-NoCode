@@ -1,19 +1,15 @@
 package com.teng.ainocode.core.handler;
 
-import com.teng.ainocode.exception.BusinessException;
-import com.teng.ainocode.exception.ErrorCode;
 import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.enums.ChatHistoryMessageTypeEnum;
+import com.teng.ainocode.model.enums.ChatHistoryStatusEnum;
 import com.teng.ainocode.service.AppService;
 import com.teng.ainocode.service.ChatHistoryService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
-
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 简单文本流处理器
@@ -46,30 +42,16 @@ public class SimpleTextStreamHandler {
                     aiResponseBuilder.append(chunk);
                     return chunk;
                 })
-//                .doOnCancel(() -> {
-//                    isCancelled.set(true);
-//                    String cancelledMessage = !aiResponseBuilder.isEmpty()
-//                            ? aiResponseBuilder + "\n生成已被用户中断"
-//                            : "生成已被用户取消";
-//
-//                    chatHistoryService.addChatMessage(
-//                            appId,
-//                            cancelledMessage,
-//                            ChatHistoryMessageTypeEnum.AI.getValue(),
-//                            loginUser.getId()
-//                    );
-//                    appService.incrementAppTurnCount(appId);
-//                })
                 .doOnComplete(() -> {
                     // 流式响应完成后，添加AI消息到对话历史
                     String aiResponse = aiResponseBuilder.toString();
-                    chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId(), ChatHistoryStatusEnum.NORMAL.getValue(), null);
                     appService.incrementAppTurnCount(appId);
                 })
                 .doOnError(error -> {
                     // 如果AI回复失败，也要记录错误信息
                     String errorMessage = "AI回复失败：" + error.getMessage();
-                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId(), ChatHistoryStatusEnum.AI_INTERRUPTED.getValue(), null);
                     appService.incrementAppTurnCount(appId);
                 });
     }

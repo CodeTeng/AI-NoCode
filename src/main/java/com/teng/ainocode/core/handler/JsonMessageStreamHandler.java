@@ -13,6 +13,7 @@ import com.teng.ainocode.exception.BusinessException;
 import com.teng.ainocode.exception.ErrorCode;
 import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.enums.ChatHistoryMessageTypeEnum;
+import com.teng.ainocode.model.enums.ChatHistoryStatusEnum;
 import com.teng.ainocode.service.AppService;
 import com.teng.ainocode.service.ChatHistoryService;
 import jakarta.annotation.Resource;
@@ -67,24 +68,10 @@ public class JsonMessageStreamHandler {
                     return handleJsonMessageChunk(chunk, chatHistoryStringBuilder, seenToolIds);
                 })
                 .filter(StrUtil::isNotEmpty) // 过滤空字串
-//                .doOnCancel(() -> {
-//                    isCancelled.set(true);
-//                    String cancelledMessage = !chatHistoryStringBuilder.isEmpty()
-//                            ? chatHistoryStringBuilder + "\n生成已被用户中断"
-//                            : "生成已被用户取消";
-//
-//                    chatHistoryService.addChatMessage(
-//                            appId,
-//                            cancelledMessage,
-//                            ChatHistoryMessageTypeEnum.AI.getValue(),
-//                            loginUser.getId()
-//                    );
-//                    appService.incrementAppTurnCount(appId);
-//                })
                 .doOnComplete(() -> {
                     // 流式响应完成后，添加 AI 消息到对话历史
                     String aiResponse = chatHistoryStringBuilder.toString();
-                    chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    chatHistoryService.addChatMessage(appId, aiResponse, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId(), ChatHistoryStatusEnum.NORMAL.getValue(),null);
                     appService.incrementAppTurnCount(appId);
 //                    // 异步构造 Vue 项目
 //                    String projectPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator +
@@ -94,7 +81,7 @@ public class JsonMessageStreamHandler {
                 .doOnError(error -> {
                     // 如果AI回复失败，也要记录错误信息
                     String errorMessage = "AI回复失败：" + error.getMessage();
-                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId());
+                    chatHistoryService.addChatMessage(appId, errorMessage, ChatHistoryMessageTypeEnum.AI.getValue(), loginUser.getId(),ChatHistoryStatusEnum.AI_INTERRUPTED.getValue(),null);
                     appService.incrementAppTurnCount(appId);
                 });
     }

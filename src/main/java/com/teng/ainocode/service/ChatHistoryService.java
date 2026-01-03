@@ -9,6 +9,7 @@ import com.teng.ainocode.model.entity.User;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 对话历史 服务层。
@@ -17,14 +18,17 @@ import java.time.LocalDateTime;
  */
 public interface ChatHistoryService extends IService<ChatHistory> {
     /**
-     * 新增对话历史
-     * @param appId 应用id
-     * @param message 消息
+     * 添加对话历史
+     *
+     * @param appId       应用 id
+     * @param message     消息
      * @param messageType 消息类型
-     * @param userId 用户id
-     * @return true or false
+     * @param userId      用户 id
+     * @param status      状态
+     * @param image       图片 URL 列表（可选，多模态支持）
+     * @return 是否成功
      */
-    boolean addChatMessage(Long appId, String message, String messageType, Long userId);
+    boolean addChatMessage(Long appId, String message, String messageType, Long userId, Integer status, List<String> image);
 
     /**
      * 删除应用对话历史
@@ -53,4 +57,14 @@ public interface ChatHistoryService extends IService<ChatHistory> {
      * @return 加载数量
      */
     int loadChatHistoryToMemory(Long appId, MessageWindowChatMemory chatMemory, int maxCount);
+
+    /**
+     * 更新聊天记录状态
+     *
+     * @param appId  应用ID
+     * @param user 用户
+     * @param status 状态值
+     * @return 是否成功
+     */
+    boolean updateChatHistoryStatusAndMessage(Long appId, User user, Integer status);
 }

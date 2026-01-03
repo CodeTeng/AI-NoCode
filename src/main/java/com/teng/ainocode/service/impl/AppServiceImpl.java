@@ -6,6 +6,7 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.io.IORuntimeException;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.RandomUtil;
+import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.core.update.UpdateChain;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
@@ -27,6 +28,7 @@ import com.teng.ainocode.model.entity.App;
 import com.teng.ainocode.mapper.AppMapper;
 import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.enums.ChatHistoryMessageTypeEnum;
+import com.teng.ainocode.model.enums.ChatHistoryStatusEnum;
 import com.teng.ainocode.model.vo.app.AppVO;
 import com.teng.ainocode.model.vo.user.UserVO;
 import com.teng.ainocode.monitor.MonitorContext;
@@ -160,13 +162,16 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     }
 
     @Override
-    public Flux<String> chatToGenCode(Long appId, String message, User loginUser) {
+    public Flux<String> chatToGenCode(Long appId, String message, List<String> image, User loginUser) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID不能为空");
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         ThrowUtils.throwIf(StringUtils.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
 
         App app = this.getById(appId);
         ThrowUtils.throwIf(app == null, ErrorCode.PARAMS_ERROR, "应用不存在");
+        // 验证用户是否有权限访问该应用 TODO
+        // 个人应用：只有创建者可以访问
+        // 团队应用：创建者和团队成员都可以访问
         if (!loginUser.getId().equals(app.getUserId()) && !userService.isAdmin(loginUser)) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限访问该应用");
         }
@@ -175,8 +180,12 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         CodeGenTypeEnum codeGenTypeEnum = CodeGenTypeEnum.getEnumByValue(codeGenType);
         ThrowUtils.throwIf(codeGenTypeEnum == null, ErrorCode.PARAMS_ERROR, "不支持的代码生成类型");
 
+        // 构建包含图片的完整消息
+        String fullMessage = buildMessageWithImages(message, image);
+
         // 添加用户消息到对话历史
-        chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId());
+        chatHistoryService.addChatMessage(appId, message, ChatHistoryMessageTypeEnum.USER.getValue(), loginUser.getId(), ChatHistoryStatusEnum.NORMAL.getValue(), image);
+
         // 设置监控上下文
         MonitorContextHolder.setContext(
                 MonitorContext.builder()
@@ -185,13 +194,30 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
                         .build()
         );
         // 生成流式代码
-        Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(message, codeGenTypeEnum, appId);
+        Flux<String> codeStream = aiCodeGeneratorFacade.generateAndSaveCodeStream(fullMessage, codeGenTypeEnum, appId, loginUser.getId());
         // 收集 AI 响应内容并在完成后记录到对话历史
         return streamHandlerExecutor.doExecute(codeStream, appId, loginUser, codeGenTypeEnum)
                 .doFinally(signalType -> {
                     // 流结束时清理
                     MonitorContextHolder.clearContext();
                 });
+    }
+
+    private String buildMessageWithImages(String message, List<String> images) {
+        if (CollUtil.isEmpty(images)) {
+            return message;
+        }
+
+        StringBuilder fullMessage = new StringBuilder(message);
+
+        // 添加图片信息到消息中
+        for (String image : images) {
+            if (StrUtil.isNotBlank(image)) {
+                fullMessage.append("\n\n图片: ").append(image);
+            }
+        }
+
+        return fullMessage.toString();
     }
 
     @Override

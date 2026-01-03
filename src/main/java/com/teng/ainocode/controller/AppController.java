@@ -5,6 +5,7 @@ import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
+import com.teng.ainocode.ai.manager.GenerationTaskManager;
 import com.teng.ainocode.annotation.AuthCheck;
 import com.teng.ainocode.common.BaseResponse;
 import com.teng.ainocode.common.DeleteRequest;
@@ -54,10 +55,14 @@ public class AppController {
     @Resource
     private ProjectDownloadService projectDownloadService;
 
+    @Resource
+    private GenerationTaskManager generationTaskManager;
+
     /**
      * 应用聊天生成代码（流式 SSE）
      * @param appId 应用 ID
      * @param message 用户消息
+     * @param image 图片信息
      * @param request 请求对象
      * @return 生成结果流
      */
@@ -65,13 +70,14 @@ public class AppController {
     @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam("appId") Long appId,
                                                        @RequestParam("message") String message,
+                                                       @RequestParam(required = false) List<String> image,
                                                        HttpServletRequest request) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用id无效");
         ThrowUtils.throwIf(StringUtils.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
         User loginUser = userService.getLoginUser(request);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         // 生成代码
-        Flux<String> contentFlux = appService.chatToGenCode(appId, message, loginUser);
+        Flux<String> contentFlux = appService.chatToGenCode(appId, message, image, loginUser);
 
         return contentFlux
                 .map(chunk -> {
@@ -87,18 +93,25 @@ public class AppController {
     }
 
     /**
-     * 停止应用聊天生成代码
-     * @param appId 应用id
+     * 取消正在进行的代码生成
+     *
+     * @param appId   应用 ID
      * @param request 请求对象
-     * @return 返回结果
+     * @return 取消结果
      */
-    @GetMapping("/chat/stop/code")
-    public BaseResponse<Boolean> stopCodeGeneration(@RequestParam("appId") Long appId, HttpServletRequest request) {
-        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用id无效");
+    @PostMapping("/chat/cancel")
+    public BaseResponse<Boolean> cancelCodeGeneration(@RequestParam Long appId,
+                                                      HttpServletRequest request) {
+        ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID无效");
         User loginUser = userService.getLoginUser(request);
-        ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
-        // 停止生成代码 TODO
-        return ResultUtils.success(true);
+
+        // 验证用户权限：只有正在生成代码的用户才能取消
+        Long taskUserId = generationTaskManager.getTaskUserId(appId);
+        ThrowUtils.throwIf(taskUserId == null || !taskUserId.equals(loginUser.getId()), ErrorCode.NO_AUTH_ERROR, "只有正在生成代码的用户才能取消");
+
+        // 执行取消操作
+        boolean success = generationTaskManager.cancelTask(appId, loginUser);
+        return ResultUtils.success(success);
     }
 
     /**
