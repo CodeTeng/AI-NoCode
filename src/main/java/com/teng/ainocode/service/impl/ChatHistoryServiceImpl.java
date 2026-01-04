@@ -3,6 +3,9 @@ package com.teng.ainocode.service.impl;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
@@ -22,7 +25,10 @@ import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.enums.ChatHistoryMessageTypeEnum;
 import com.teng.ainocode.model.enums.ChatHistoryStatusEnum;
 import com.teng.ainocode.model.enums.ChatHistoryTypeEnum;
+import com.teng.ainocode.model.vo.chathistory.ChatHistoryVO;
+import com.teng.ainocode.service.AppUserService;
 import com.teng.ainocode.service.ChatHistoryService;
+import com.teng.ainocode.service.UserService;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
@@ -41,6 +47,75 @@ import org.springframework.stereotype.Service;
 public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatHistory> implements ChatHistoryService {
     @Resource
     private AppMapper appMapper;
+
+    @Resource
+    private UserService userService;
+
+    @Resource
+    private AppUserService appUserService;
+
+    @Override
+    public Page<ChatHistoryVO> listAppChatHistoryVOByPage(Long appId, int pageSize, LocalDateTime lastCreateTime, User loginUser) {
+        // 先获取原始的ChatHistory分页数据
+        Page<ChatHistory> chatHistoryPage = listAppChatHistoryByPage(appId, pageSize, lastCreateTime, loginUser);
+
+        // 转换为ChatHistoryVO
+        Page<ChatHistoryVO> chatHistoryVOPage = new Page<>();
+        chatHistoryVOPage.setPageNumber(chatHistoryPage.getPageNumber());
+        chatHistoryVOPage.setPageSize(chatHistoryPage.getPageSize());
+        chatHistoryVOPage.setTotalRow(chatHistoryPage.getTotalRow());
+        chatHistoryVOPage.setTotalPage(chatHistoryPage.getTotalPage());
+
+        Set<Long> userIdSet = chatHistoryPage.getRecords().stream().map(ChatHistory::getUserId).collect(Collectors.toSet());
+        Map<Long, String> userNameMap = userService.listByIds(userIdSet).stream().collect(Collectors.toMap(User::getId, User::getUserName));
+        List<ChatHistoryVO> chatHistoryVOList = chatHistoryPage.getRecords().stream()
+                .map(chatHistory -> ChatHistoryVO.builder()
+                        .id(chatHistory.getId())
+                        .userName(userNameMap.getOrDefault(chatHistory.getUserId(), "未知用户"))
+                        .message(chatHistory.getMessage())
+                        .messageType(chatHistory.getMessageType())
+                        .appId(chatHistory.getAppId())
+                        .createTime(chatHistory.getCreateTime())
+                        .updateTime(chatHistory.getUpdateTime())
+                        .status(chatHistory.getStatus())
+                        .type(chatHistory.getType())
+                        .build())
+                .toList();
+        chatHistoryVOPage.setRecords(chatHistoryVOList);
+        return chatHistoryVOPage;
+    }
+
+    @Override
+    public Page<ChatHistoryVO> listAllChatHistoryByPageForAdmin(ChatHistoryQueryRequest chatHistoryQueryRequest) {
+        int pageNo = chatHistoryQueryRequest.getPageNo();
+        int pageSize = chatHistoryQueryRequest.getPageSize();
+        // 查询数据
+        QueryWrapper queryWrapper = this.getQueryWrapper(chatHistoryQueryRequest);
+        Page<ChatHistory> chatHistoryPage = this.page(Page.of(pageNo, pageSize), queryWrapper);
+        // 转换为ChatHistoryVO
+        Page<ChatHistoryVO> chatHistoryVOPage = new Page<>();
+        chatHistoryVOPage.setPageNumber(chatHistoryPage.getPageNumber());
+        chatHistoryVOPage.setPageSize(chatHistoryPage.getPageSize());
+        chatHistoryVOPage.setTotalRow(chatHistoryPage.getTotalRow());
+        chatHistoryVOPage.setTotalPage(chatHistoryPage.getTotalPage());
+        Set<Long> userIdSet = chatHistoryPage.getRecords().stream().map(ChatHistory::getUserId).collect(Collectors.toSet());
+        Map<Long, String> userNameMap = userService.listByIds(userIdSet).stream().collect(Collectors.toMap(User::getId, User::getUserName));
+        List<ChatHistoryVO> chatHistoryVOList = chatHistoryPage.getRecords().stream()
+                .map(chatHistory -> ChatHistoryVO.builder()
+                        .id(chatHistory.getId())
+                        .userName(userNameMap.getOrDefault(chatHistory.getUserId(), "未知用户"))
+                        .message(chatHistory.getMessage())
+                        .messageType(chatHistory.getMessageType())
+                        .appId(chatHistory.getAppId())
+                        .createTime(chatHistory.getCreateTime())
+                        .updateTime(chatHistory.getUpdateTime())
+                        .status(chatHistory.getStatus())
+                        .type(chatHistory.getType())
+                        .build())
+                .toList();
+        chatHistoryVOPage.setRecords(chatHistoryVOList);
+        return chatHistoryVOPage;
+    }
 
     @Override
     public boolean addChatMessage(Long appId, String message, String messageType, Long userId, Integer status, List<String> image) {
@@ -125,12 +200,13 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID不能为空");
         ThrowUtils.throwIf(pageSize <= 0 || pageSize > 50, ErrorCode.PARAMS_ERROR, "页面大小必须在1-50之间");
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR);
-        // 验证权限：只有应用创建者和管理员可以查看
+        // 验证权限：只有应用创建者和管理员可以查看 应用团队成员也可以查看
         App app = appMapper.selectOneById(appId);
         ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
         boolean isAdmin = UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole());
         boolean isCreator = app.getUserId().equals(loginUser.getId());
-        ThrowUtils.throwIf(!isAdmin && !isCreator, ErrorCode.NO_AUTH_ERROR, "无权查看该应用的对话历史");
+        boolean isHasAppTeam = appUserService.hasAppPermission(appId, loginUser.getId());
+        ThrowUtils.throwIf(!isAdmin && !isCreator && !isHasAppTeam, ErrorCode.NO_AUTH_ERROR, "无权查看该应用的对话历史");
         // 构建查询条件
         ChatHistoryQueryRequest queryRequest = new ChatHistoryQueryRequest();
         queryRequest.setAppId(appId);

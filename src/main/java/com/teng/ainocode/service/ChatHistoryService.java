@@ -6,6 +6,7 @@ import com.mybatisflex.core.service.IService;
 import com.teng.ainocode.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.teng.ainocode.model.entity.ChatHistory;
 import com.teng.ainocode.model.entity.User;
+import com.teng.ainocode.model.vo.chathistory.ChatHistoryVO;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 
 import java.time.LocalDateTime;
@@ -67,4 +68,23 @@ public interface ChatHistoryService extends IService<ChatHistory> {
      * @return 是否成功
      */
     boolean updateChatHistoryStatusAndMessage(Long appId, User user, Integer status);
+
+    /**
+     * 分页查询某 APP 的对话记录（返回VO）
+     *
+     * @param appId           应用 id
+     * @param pageSize        每页大小
+     * @param lastCreateTime  上次查询的最后创建时间（基于时间游标翻页）
+     * @param loginUser  当前登录用户
+     * @return 对话历史视图分页
+     */
+    Page<ChatHistoryVO> listAppChatHistoryVOByPage(Long appId, int pageSize, LocalDateTime lastCreateTime, User loginUser);
+
+    /**
+     * 管理员分页查询所有对话历史（返回VO）
+     *
+     * @param chatHistoryQueryRequest 查询请求
+     * @return 对话历史分页
+     */
+    Page<ChatHistoryVO> listAllChatHistoryByPageForAdmin(ChatHistoryQueryRequest chatHistoryQueryRequest);
 }

@@ -11,6 +11,7 @@ import com.teng.ainocode.exception.ErrorCode;
 import com.teng.ainocode.exception.ThrowUtils;
 import com.teng.ainocode.model.dto.chathistory.ChatHistoryQueryRequest;
 import com.teng.ainocode.model.entity.User;
+import com.teng.ainocode.model.vo.chathistory.ChatHistoryVO;
 import com.teng.ainocode.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,16 +51,16 @@ public class ChatHistoryController {
      * @param request        请求
      * @return 对话历史分页
      */
-    @GetMapping("/app/{appId}")
-    public BaseResponse<Page<ChatHistory>> listAppChatHistory(@PathVariable("appId") Long appId,
-                                                              @RequestParam(defaultValue = "10") int pageSize,
-                                                              @RequestParam(required = false) LocalDateTime lastCreateTime,
-                                                              HttpServletRequest request) {
+    @GetMapping("/app")
+    public BaseResponse<Page<ChatHistoryVO>> listAppChatHistory(@RequestParam Long appId,
+                                                                @RequestParam(defaultValue = "10") int pageSize,
+                                                                @RequestParam(required = false) LocalDateTime lastCreateTime,
+                                                                HttpServletRequest request) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(pageSize <= 0, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
-        Page<ChatHistory> result = chatHistoryService.listAppChatHistoryByPage(appId, pageSize, lastCreateTime, loginUser);
+        Page<ChatHistoryVO> result = chatHistoryService.listAppChatHistoryVOByPage(appId, pageSize, lastCreateTime, loginUser);
         return ResultUtils.success(result);
     }
 
@@ -130,14 +131,11 @@ public class ChatHistoryController {
      */
     @PostMapping("/admin/list/page/vo")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Page<ChatHistory>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
+    public BaseResponse<Page<ChatHistoryVO>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
         ThrowUtils.throwIf(chatHistoryQueryRequest == null, ErrorCode.PARAMS_ERROR);
         long pageNo = chatHistoryQueryRequest.getPageNo();
-        long pageSize = chatHistoryQueryRequest.getPageSize();
         ThrowUtils.throwIf(pageNo <= 0, ErrorCode.PARAMS_ERROR);
-        // 查询数据
-        QueryWrapper queryWrapper = chatHistoryService.getQueryWrapper(chatHistoryQueryRequest);
-        Page<ChatHistory> result = chatHistoryService.page(Page.of(pageNo, pageSize), queryWrapper);
-        return ResultUtils.success(result);
+        Page<ChatHistoryVO> chatHistoryVOPage = chatHistoryService.listAllChatHistoryByPageForAdmin(chatHistoryQueryRequest);
+        return ResultUtils.success(chatHistoryVOPage);
     }
 }
