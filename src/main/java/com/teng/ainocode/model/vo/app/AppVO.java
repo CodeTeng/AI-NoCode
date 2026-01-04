@@ -1,5 +1,6 @@
 package com.teng.ainocode.model.vo.app;
 
+import com.mybatisflex.annotation.Column;
 import com.teng.ainocode.model.vo.user.UserVO;
 import lombok.Data;
 
@@ -58,6 +59,21 @@ public class AppVO implements Serializable {
      * 对话轮数
      */
     private Integer turnCount;
+
+    /**
+     * 是否公开(0否，1是)
+     */
+    private Integer isPublic;
+
+    /**
+     * 是否为团队应用(0否，1是)
+     */
+    private Integer isTeam;
+
+    /**
+     * 点赞数
+     */
+    private Integer thumbCount;
 
     /**
      * 创建用户id
