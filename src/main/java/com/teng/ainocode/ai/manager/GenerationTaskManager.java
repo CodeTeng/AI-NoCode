@@ -73,7 +73,7 @@ public class GenerationTaskManager {
                 if (task.disposable != null && !task.disposable.isDisposed()) {
                     task.disposable.dispose();
                 }
-                // 更新聊天记录状态为手动中断（状态值1）
+                // 更新聊天记录状态为手动中断
                 chatHistoryService.updateChatHistoryStatusAndMessage(appId, user, ChatHistoryStatusEnum.USER_INTERRUPTED.getValue());
 
                 log.info("成功取消生成任务: appId={}, taskType={}, userId={}", appId, task.taskType, userId);

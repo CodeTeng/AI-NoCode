@@ -20,6 +20,7 @@ import com.teng.ainocode.model.entity.ChatHistory;
 import com.teng.ainocode.mapper.ChatHistoryMapper;
 import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.enums.ChatHistoryMessageTypeEnum;
+import com.teng.ainocode.model.enums.ChatHistoryStatusEnum;
 import com.teng.ainocode.model.enums.ChatHistoryTypeEnum;
 import com.teng.ainocode.service.ChatHistoryService;
 import dev.langchain4j.data.message.AiMessage;
@@ -195,7 +196,9 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
             // 更新状态
             ChatHistory updateEntity = new ChatHistory();
             updateEntity.setStatus(status);
-            updateEntity.setMessage("用户:" + user.getUserName() + "已手动停止");
+            if (status.equals(ChatHistoryStatusEnum.USER_INTERRUPTED.getValue())) {
+                updateEntity.setMessage("用户:" + user.getUserName() + "已手动停止");
+            }
 
             boolean result = this.update(updateEntity, queryWrapper);
             log.info("更新聊天记录状态: appId={}, userId={}, status={}, result={}", appId, userId, status, result);
