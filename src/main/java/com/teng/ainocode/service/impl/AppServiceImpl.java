@@ -33,10 +33,7 @@ import com.teng.ainocode.model.vo.app.AppVO;
 import com.teng.ainocode.model.vo.user.UserVO;
 import com.teng.ainocode.monitor.MonitorContext;
 import com.teng.ainocode.monitor.MonitorContextHolder;
-import com.teng.ainocode.service.AppService;
-import com.teng.ainocode.service.ChatHistoryService;
-import com.teng.ainocode.service.ScreenshotService;
-import com.teng.ainocode.service.UserService;
+import com.teng.ainocode.service.*;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
@@ -68,6 +65,9 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
     @Resource
     private UserService userService;
+
+    @Resource
+    private AppUserService appUserService;
 
     @Resource
     private AiCodeGeneratorFacade aiCodeGeneratorFacade;
@@ -169,10 +169,10 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
 
         App app = this.getById(appId);
         ThrowUtils.throwIf(app == null, ErrorCode.PARAMS_ERROR, "应用不存在");
-        // 验证用户是否有权限访问该应用 TODO
+        // 验证用户是否有权限访问该应用
         // 个人应用：只有创建者可以访问
         // 团队应用：创建者和团队成员都可以访问
-        if (!loginUser.getId().equals(app.getUserId()) && !userService.isAdmin(loginUser)) {
+        if (!appUserService.hasAppPermission(appId, loginUser.getId()) && !userService.isAdmin(loginUser)) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限访问该应用");
         }
 

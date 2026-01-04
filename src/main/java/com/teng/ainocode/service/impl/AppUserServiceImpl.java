@@ -190,7 +190,6 @@ public class AppUserServiceImpl extends ServiceImpl<AppUserMapper, AppUser> impl
             return false;
         }
 
-
         // 如果是创建者，直接有权限
         if (app.getUserId().equals(userId)) {
             return true;
