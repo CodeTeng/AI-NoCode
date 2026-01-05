@@ -5,7 +5,6 @@ import cn.hutool.json.JSONUtil;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.teng.ainocode.ai.guardrail.PromptSafetyInputGuardrail;
-import com.teng.ainocode.ai.guardrail.RetryOutputGuardrail;
 import com.teng.ainocode.ai.service.AiCodeGeneratorService;
 import com.teng.ainocode.ai.service.AiSummaryService;
 import com.teng.ainocode.ai.model.enums.CodeGenTypeEnum;
@@ -23,8 +22,6 @@ import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.service.AiServices;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
