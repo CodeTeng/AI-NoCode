@@ -66,7 +66,7 @@ public class AppController {
      * @param request 请求对象
      * @return 生成结果流
      */
-    @GetMapping(value = "/chat/gen/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @GetMapping(value = "/chat/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam("appId") Long appId,
                                                        @RequestParam("message") String message,
@@ -194,8 +194,8 @@ public class AppController {
      * @param request          请求
      * @return 更新结果
      */
-    @PostMapping("/update")
-    public BaseResponse<Boolean> updateApp(@RequestBody AppUpdateRequest appUpdateRequest, HttpServletRequest request) {
+    @PostMapping("/update/my")
+    public BaseResponse<Boolean> updateMyApp(@RequestBody AppUpdateRequest appUpdateRequest, HttpServletRequest request) {
         if (appUpdateRequest == null || appUpdateRequest.getId() == null || StringUtils.isBlank(appUpdateRequest.getAppName())) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
@@ -229,8 +229,8 @@ public class AppController {
      * @param request       请求
      * @return 删除结果
      */
-    @PostMapping("/delete")
-    public BaseResponse<Boolean> deleteApp(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
+    @PostMapping("/delete/my")
+    public BaseResponse<Boolean> deleteMyApp(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
@@ -256,8 +256,8 @@ public class AppController {
      * @param id      应用 id
      * @return 应用详情
      */
-    @GetMapping("/get/vo")
-    public BaseResponse<AppVO> getAppVOById(long id) {
+    @GetMapping("/get")
+    public BaseResponse<AppVO> getAppById(@RequestParam("appId") Long id) {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
         // 查询数据库
         App app = appService.getById(id);
@@ -273,8 +273,8 @@ public class AppController {
      * @param request         请求
      * @return 应用列表
      */
-    @PostMapping("/my/list/page/vo")
-    public BaseResponse<Page<AppVO>> listMyAppVOByPage(@RequestBody AppQueryRequest appQueryRequest, HttpServletRequest request) {
+    @PostMapping("/list/my")
+    public BaseResponse<Page<AppVO>> listMyAppByPage(@RequestBody AppQueryRequest appQueryRequest, HttpServletRequest request) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
         User loginUser = userService.getLoginUser(request);
         if (loginUser == null) {
@@ -283,7 +283,7 @@ public class AppController {
         // 限制每页最多 20 个
         long pageSize = appQueryRequest.getPageSize();
         ThrowUtils.throwIf(pageSize > 20, ErrorCode.PARAMS_ERROR, "每页最多查询 20 个应用");
-        long pageNo = appQueryRequest.getPageNo();
+        long pageNo = appQueryRequest.getPageNum();
         // 只查询当前用户的应用
         appQueryRequest.setUserId(loginUser.getId());
         QueryWrapper queryWrapper = appService.getQueryWrapper(appQueryRequest);
@@ -301,18 +301,18 @@ public class AppController {
      * @param appQueryRequest 查询请求
      * @return 精选应用列表
      */
-    @PostMapping("/good/list/page/vo")
+    @PostMapping("/list/featured")
     @Cacheable(
             value = "good_app_page",
             key = "T(com.teng.ainocode.utils.CacheKeyUtils).generateKey(#appQueryRequest)",
             condition = "#appQueryRequest.pageSize <= 10"
     )
-    public BaseResponse<Page<AppVO>> listGoodAppVOByPage(@RequestBody AppQueryRequest appQueryRequest) {
+    public BaseResponse<Page<AppVO>> listFeaturedAppByPage(@RequestBody AppQueryRequest appQueryRequest) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
         // 限制每页最多 20 个
         long pageSize = appQueryRequest.getPageSize();
         ThrowUtils.throwIf(pageSize > 20, ErrorCode.PARAMS_ERROR, "每页最多查询 20 个应用");
-        long pageNo = appQueryRequest.getPageNo();
+        long pageNo = appQueryRequest.getPageNum();
         // 只查询精选的应用
         appQueryRequest.setPriority(AppConstant.GOOD_APP_PRIORITY);
         QueryWrapper queryWrapper = appService.getQueryWrapper(appQueryRequest);
@@ -331,9 +331,9 @@ public class AppController {
      * @param deleteRequest 删除请求
      * @return 删除结果
      */
-    @PostMapping("/admin/delete")
+    @PostMapping("/delete")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> deleteAppByAdmin(@RequestBody DeleteRequest deleteRequest) {
+    public BaseResponse<Boolean> deleteApp(@RequestBody DeleteRequest deleteRequest) {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
@@ -351,9 +351,9 @@ public class AppController {
      * @param appAdminUpdateRequest 更新请求
      * @return 更新结果
      */
-    @PostMapping("/admin/update")
+    @PostMapping("/update")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> updateAppByAdmin(@RequestBody AppAdminUpdateRequest appAdminUpdateRequest) {
+    public BaseResponse<Boolean> updateApp(@RequestBody AppAdminUpdateRequest appAdminUpdateRequest) {
         if (appAdminUpdateRequest == null || appAdminUpdateRequest.getId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
@@ -381,11 +381,11 @@ public class AppController {
      * @param appQueryRequest 查询请求
      * @return 应用列表
      */
-    @PostMapping("/admin/list/page/vo")
+    @PostMapping("/list/page")
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Page<AppVO>> listAppVOByPageByAdmin(@RequestBody AppQueryRequest appQueryRequest) {
+    public BaseResponse<Page<AppVO>> listAppByPage(@RequestBody AppQueryRequest appQueryRequest) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
-        long pageNo = appQueryRequest.getPageNo();
+        long pageNo = appQueryRequest.getPageNum();
         long pageSize = appQueryRequest.getPageSize();
         QueryWrapper queryWrapper = appService.getQueryWrapper(appQueryRequest);
         Page<App> appPage = appService.page(Page.of(pageNo, pageSize), queryWrapper);
@@ -393,22 +393,5 @@ public class AppController {
         List<AppVO> appVOList = appService.getAppVOList(appPage.getRecords());
         appVOPage.setRecords(appVOList);
         return ResultUtils.success(appVOPage);
-    }
-
-    /**
-     * 管理员根据 id 获取应用详情
-     *
-     * @param id 应用 id
-     * @return 应用详情
-     */
-    @GetMapping("/admin/get/vo")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<AppVO> getAppVOByIdByAdmin(long id) {
-        ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
-        // 查询数据库
-        App app = appService.getById(id);
-        ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR);
-        // 获取封装类
-        return ResultUtils.success(appService.getAppVO(app));
     }
 }

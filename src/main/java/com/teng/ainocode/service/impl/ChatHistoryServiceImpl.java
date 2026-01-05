@@ -66,6 +66,11 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
         chatHistoryVOPage.setTotalRow(chatHistoryPage.getTotalRow());
         chatHistoryVOPage.setTotalPage(chatHistoryPage.getTotalPage());
 
+        if (CollUtil.isEmpty(chatHistoryPage.getRecords())) {
+            chatHistoryVOPage.setRecords(new ArrayList<>());
+            return chatHistoryVOPage;
+        }
+
         Set<Long> userIdSet = chatHistoryPage.getRecords().stream().map(ChatHistory::getUserId).collect(Collectors.toSet());
         Map<Long, String> userNameMap = userService.listByIds(userIdSet).stream().collect(Collectors.toMap(User::getId, User::getUserName));
         List<ChatHistoryVO> chatHistoryVOList = chatHistoryPage.getRecords().stream()
@@ -87,7 +92,7 @@ public class ChatHistoryServiceImpl extends ServiceImpl<ChatHistoryMapper, ChatH
 
     @Override
     public Page<ChatHistoryVO> listAllChatHistoryByPageForAdmin(ChatHistoryQueryRequest chatHistoryQueryRequest) {
-        int pageNo = chatHistoryQueryRequest.getPageNo();
+        int pageNo = chatHistoryQueryRequest.getPageNum();
         int pageSize = chatHistoryQueryRequest.getPageSize();
         // 查询数据
         QueryWrapper queryWrapper = this.getQueryWrapper(chatHistoryQueryRequest);

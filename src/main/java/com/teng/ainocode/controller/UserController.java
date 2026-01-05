@@ -158,7 +158,7 @@ public class UserController {
         if (userQueryRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        long pageNo = userQueryRequest.getPageNo();
+        long pageNo = userQueryRequest.getPageNum();
         long pageSize = userQueryRequest.getPageSize();
         Page<User> userPage = userService.page(Page.of(pageNo, pageSize), userService.getQueryWrapper(userQueryRequest));
         return ResultUtils.success(userPage);
@@ -169,7 +169,7 @@ public class UserController {
         if (userQueryRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        long pageNo = userQueryRequest.getPageNo();
+        long pageNo = userQueryRequest.getPageNum();
         long pageSize = userQueryRequest.getPageSize();
         // 限制爬虫
         ThrowUtils.throwIf(pageSize > 20, ErrorCode.PARAMS_ERROR);

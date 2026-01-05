@@ -114,7 +114,7 @@ public class AppUserController {
         ThrowUtils.throwIf(appTeamMemberQueryRequest.getAppId() == null || appTeamMemberQueryRequest.getAppId() <= 0,
                 ErrorCode.PARAMS_ERROR, "应用ID不能为空");
 
-        Integer pageNum = appTeamMemberQueryRequest.getPageNo();
+        Integer pageNum = appTeamMemberQueryRequest.getPageNum();
         Integer pageSize = appTeamMemberQueryRequest.getPageSize();
         Page<AppTeamMemberVO> page = appUserService.getAppTeamMembersByPage(appTeamMemberQueryRequest.getAppId(), pageNum, pageSize);
         return ResultUtils.success(page);
@@ -138,7 +138,7 @@ public class AppUserController {
         Integer pageSize = Math.min(appTeamQueryRequest.getPageSize(), 20);
         appTeamQueryRequest.setPageSize(pageSize);
 
-        Integer pageNum = appTeamQueryRequest.getPageNo();
+        Integer pageNum = appTeamQueryRequest.getPageNum();
         String appName = appTeamQueryRequest.getAppName();
 
         // 调用服务查询用户参与的团队应用

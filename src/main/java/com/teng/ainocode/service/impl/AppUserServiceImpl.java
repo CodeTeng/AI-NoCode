@@ -8,12 +8,10 @@ import com.teng.ainocode.exception.ErrorCode;
 import com.teng.ainocode.mapper.AppUserMapper;
 import com.teng.ainocode.model.entity.App;
 import com.teng.ainocode.model.entity.AppUser;
-import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.enums.AppRoleEnum;
 import com.teng.ainocode.model.vo.appuser.AppTeamMemberVO;
 import com.teng.ainocode.service.AppService;
 import com.teng.ainocode.service.AppUserService;
-import com.teng.ainocode.service.UserService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
@@ -35,9 +33,6 @@ public class AppUserServiceImpl extends ServiceImpl<AppUserMapper, AppUser> impl
     @Resource
     @Lazy
     private AppService appService;
-
-    @Resource
-    private UserService userService;
 
 //    @Resource
 //    @Lazy
@@ -229,20 +224,15 @@ public class AppUserServiceImpl extends ServiceImpl<AppUserMapper, AppUser> impl
 
     @Override
     public boolean removeAllUsersFromApp(Long appId) {
-        // 参数校验
         if (appId == null || appId <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "应用ID无效");
         }
 
-        // 构建删除条件：删除指定应用的所有团队成员关联关系
         QueryWrapper queryWrapper = new QueryWrapper();
-        queryWrapper.eq("appId", appId);
-
-        // 执行删除操作
+        queryWrapper.eq(AppUser::getAppId, appId);
         int deletedCount = this.mapper.deleteByQuery(queryWrapper);
         log.info("删除应用 {} 的所有团队成员关联关系，删除数量：{}", appId, deletedCount);
-
-        return deletedCount >= 0; // 删除成功或没有数据需要删除都返回true
+        return deletedCount >= 0;
     }
 
     @Override

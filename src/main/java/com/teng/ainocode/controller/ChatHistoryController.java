@@ -133,7 +133,7 @@ public class ChatHistoryController {
     @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<ChatHistoryVO>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
         ThrowUtils.throwIf(chatHistoryQueryRequest == null, ErrorCode.PARAMS_ERROR);
-        long pageNo = chatHistoryQueryRequest.getPageNo();
+        long pageNo = chatHistoryQueryRequest.getPageNum();
         ThrowUtils.throwIf(pageNo <= 0, ErrorCode.PARAMS_ERROR);
         Page<ChatHistoryVO> chatHistoryVOPage = chatHistoryService.listAllChatHistoryByPageForAdmin(chatHistoryQueryRequest);
         return ResultUtils.success(chatHistoryVOPage);

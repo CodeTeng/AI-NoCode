@@ -3,7 +3,6 @@ package com.teng.ainocode.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.io.FileUtil;
-import cn.hutool.core.io.IORuntimeException;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
@@ -34,12 +33,14 @@ import com.teng.ainocode.model.vo.user.UserVO;
 import com.teng.ainocode.monitor.MonitorContext;
 import com.teng.ainocode.monitor.MonitorContextHolder;
 import com.teng.ainocode.service.*;
+import com.teng.ainocode.utils.AppResourceCleanerUtils;
 import dev.langchain4j.community.store.memory.chat.redis.RedisChatMemoryStore;
 import jakarta.annotation.Resource;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 
 import java.io.File;
@@ -49,7 +50,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -127,19 +127,29 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
         Integer priority = appQueryRequest.getPriority();
         Integer turnCount = appQueryRequest.getTurnCount();
         Long userId = appQueryRequest.getUserId();
+        Integer isPublic = appQueryRequest.getIsPublic();
+        Integer isTeam = appQueryRequest.getIsTeam();
         String sortField = appQueryRequest.getSortField();
         String sortOrder = appQueryRequest.getSortOrder();
-        return QueryWrapper.create()
-                .eq(App::getId, id)
-                .like(App::getAppName, appName)
-                .like(App::getCover, cover)
-                .like(App::getInitPrompt, initPrompt)
-                .eq(App::getCodeGenType, codeGenType)
-                .eq(App::getDeployKey, deployKey)
-                .eq(App::getPriority, priority)
-                .eq(App::getTurnCount, turnCount)
-                .eq(App::getUserId, userId)
-                .orderBy(sortField, "ascend".equals(sortOrder));
+        QueryWrapper queryWrapper = QueryWrapper.create()
+                .eq(App::getId, id, id != null)
+                .like(App::getAppName, appName, StringUtils.isNotBlank(appName))
+                .like(App::getCover, cover, StringUtils.isNotBlank(cover))
+                .like(App::getInitPrompt, initPrompt, StringUtils.isNotBlank(initPrompt))
+                .eq(App::getCodeGenType, codeGenType, StringUtils.isNotBlank(codeGenType))
+                .eq(App::getDeployKey, deployKey, StringUtils.isNotBlank(deployKey))
+                .eq(App::getPriority, priority, priority != null)
+                .eq(App::getTurnCount, turnCount, turnCount != null)
+                .eq(App::getUserId, userId, userId != null)
+                .eq(App::getIsPublic, isPublic, isPublic != null)
+                .eq(App::getIsTeam, isTeam, isTeam != null);
+        if (StrUtil.isNotBlank(sortField)) {
+            queryWrapper.orderBy(sortField, "ascend".equals(sortOrder));
+        } else {
+            // 默认按创建时间倒序
+            queryWrapper.orderBy(App::getCreateTime, false);
+        }
+        return queryWrapper;
     }
 
     @Override
@@ -287,37 +297,37 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean deleteApp(App app) {
         if (ObjectUtil.isNull(app)) {
+            log.error("deleteApp: app is null");
             return false;
         }
+
         Long id = app.getId();
         if (ObjectUtil.isNull(id) || id <= 0) {
+            log.error("deleteApp: appId is invalid");
             return false;
         }
-        try {
-            // 删除应用创建和部署的代码
-            String sourceDirName = app.getCodeGenType() + "_" + id;
-            String sourceDirPath = AppConstant.CODE_OUTPUT_ROOT_DIR + File.separator + sourceDirName;
-            FileUtil.del(sourceDirPath);
-            String deployKey = app.getDeployKey();
-            if (StringUtils.isNotBlank(deployKey)) {
-                String deployDirPath = AppConstant.CODE_DEPLOY_ROOT_DIR + File.separator + deployKey;
-                FileUtil.del(deployDirPath);
-            }
 
-            // 删除关联的对话历史
-            chatHistoryService.deleteByAppId(id);
+        // 删除关联的对话历史
+        boolean chatHistoryDeleted = chatHistoryService.deleteByAppId(id);
+        log.info("删除应用 {} 的聊天记录，结果：{}", id, chatHistoryDeleted);
 
-            // 删除 Redis 中的缓存
-            redisChatMemoryStore.deleteMessages(id);
-        } catch (IORuntimeException e) {
-            // 记录日志但是不阻止应用删除
-            log.error("删除应用生成和部署的代码文件失败：{}", e.getMessage());
-        } catch (Exception e) {
-            log.error("删除应用关联对话历史失败：{}", e.getMessage());
-        }
-        return this.removeById(id);
+        // 删除应用团队成员关系
+        boolean teamMembersDeleted = appUserService.removeAllUsersFromApp(id);
+        log.info("删除应用 {} 的团队成员，结果：{}", id, teamMembersDeleted);
+
+        // 删除应用
+        boolean appDeleted = this.removeById(id);
+        log.info("删除应用 {}，结果：{}", id, appDeleted);
+
+        // 删除 Redis 中的缓存
+        redisChatMemoryStore.deleteMessages(id);
+
+        // 异步删除应用创建和部署的代码
+        AppResourceCleanerUtils.cleanupAppResourcesAsync(app);
+        return appDeleted;
     }
 
     @Override
@@ -355,7 +365,6 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements AppSe
             // 获取异步任务结果
             String generatedAppName = appNameFuture.get();
             CodeGenTypeEnum selectedCodeGenType = codeGenTypeFuture.get();
-
             app.setAppName(generatedAppName);
             app.setCodeGenType(selectedCodeGenType.getValue());
 
