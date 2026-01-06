@@ -1,5 +1,6 @@
 package com.teng.ainocode.service.impl;
 
+import cn.hutool.core.collection.CollUtil;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
 import com.teng.ainocode.constant.ThumbConstant;
 import com.teng.ainocode.mapper.ThumbMapper;
@@ -11,6 +12,7 @@ import com.teng.ainocode.service.ThumbService;
 import com.teng.ainocode.utils.RedisKeyUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ZSetOperations;
 import org.springframework.stereotype.Service;
@@ -18,10 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -34,6 +33,7 @@ import java.util.stream.Collectors;
 @Service("thumbService")
 public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements ThumbService {
     @Resource
+    @Lazy
     private AppService appService;
 
     @Resource
@@ -43,6 +43,9 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
     public List<AppThumbVO> appThumbList() {
         Set<ZSetOperations.TypedTuple<Object>> set = redisTemplate.opsForZSet().reverseRangeWithScores(ThumbConstant.RANK_KEY, 0, 7);
         Set<Long> appIdSet = set.stream().map(tuple -> (Long) tuple.getValue()).collect(Collectors.toSet());
+        if (CollUtil.isEmpty(appIdSet)) {
+            return new ArrayList<>();
+        }
         Map<Long, App> appMap = appService.listByIds(appIdSet).stream().collect(Collectors.toMap(App::getId, Function.identity()));
         return set.stream()
                 .map(tuple -> {
@@ -125,6 +128,24 @@ public class ThumbServiceImpl extends ServiceImpl<ThumbMapper, Thumb> implements
         // 查 Redis
         Boolean existInRedis = redisTemplate.opsForHash().hasKey(userThumbKey, appIdStr);
         return Boolean.TRUE.equals(existInRedis);
+    }
+
+    @Override
+    public Map<Long, Boolean> isUserLikedAppList(List<Long> appIdList, Long userId) {
+        if (CollUtil.isEmpty(appIdList)) {
+            return new HashMap<>();
+        }
+
+        String userThumbKey = ThumbConstant.USER_THUMB_KEY_PREFIX + userId;
+        Map<Long, Boolean> result = new HashMap<>();
+
+        // 批量检查 Redis 中是否存在这些应用的点赞记录
+        for (Long appId : appIdList) {
+            String appIdStr = appId.toString();
+            Boolean existInRedis = redisTemplate.opsForHash().hasKey(userThumbKey, appIdStr);
+            result.put(appId, Boolean.TRUE.equals(existInRedis));
+        }
+        return result;
     }
 
     /**

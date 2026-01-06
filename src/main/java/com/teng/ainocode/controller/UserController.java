@@ -1,9 +1,11 @@
 package com.teng.ainocode.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.hutool.core.util.RandomUtil;
+import cn.hutool.core.util.StrUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
-import com.teng.ainocode.annotation.AuthCheck;
 import com.teng.ainocode.common.BaseResponse;
 import com.teng.ainocode.common.DeleteRequest;
 import com.teng.ainocode.common.ResultUtils;
@@ -16,10 +18,10 @@ import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.vo.user.LoginUserVO;
 import com.teng.ainocode.model.vo.user.UserVO;
 import com.teng.ainocode.service.UserService;
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.BeanUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -32,8 +34,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/user")
 public class UserController {
-
-    @Autowired
+    @Resource
     private UserService userService;
 
     @PostMapping("/register")
@@ -60,22 +61,20 @@ public class UserController {
     }
 
     @PostMapping("/logout")
-    public BaseResponse<Boolean> userLogout(HttpServletRequest request) {
-        if (request == null) {
-            throw new BusinessException(ErrorCode.PARAMS_ERROR);
-        }
-        boolean result = userService.userLogout(request);
+    @SaCheckLogin
+    public BaseResponse<Boolean> userLogout() {
+        boolean result = userService.userLogout();
         return ResultUtils.success(result);
     }
 
     @GetMapping("/get/login")
-    public BaseResponse<LoginUserVO> getLoginUser(HttpServletRequest request) {
-        User user = userService.getLoginUser(request);
+    public BaseResponse<LoginUserVO> getLoginUser() {
+        User user = userService.getLoginUser();
         return ResultUtils.success(userService.getLoginUserVO(user));
     }
 
     @PostMapping("/add")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Long> addUser(@RequestBody UserAddRequest userAddRequest) {
         if (userAddRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -112,7 +111,7 @@ public class UserController {
     }
 
     @PostMapping("/delete")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> deleteUser(@RequestBody DeleteRequest deleteRequest) {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -121,23 +120,23 @@ public class UserController {
         return ResultUtils.success(result);
     }
 
-    @PostMapping("/update")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<Boolean> updateUser(@RequestBody UserUpdateRequest userUpdateRequest) {
-        if (userUpdateRequest == null || userUpdateRequest.getId() == null) {
+    @PostMapping("/update/admin")
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
+    public BaseResponse<Boolean> updateUserAdmin(@RequestBody UserUpdateAdminRequest userUpdateAdminRequest) {
+        if (userUpdateAdminRequest == null || userUpdateAdminRequest.getId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         User user = new User();
-        BeanUtils.copyProperties(userUpdateRequest, user);
+        BeanUtils.copyProperties(userUpdateAdminRequest, user);
         boolean result = userService.updateById(user);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);
     }
 
     @GetMapping("/get")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
-    public BaseResponse<User> getUserById(long id) {
-        if (id <= 0) {
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
+    public BaseResponse<User> getUserById(Long id) {
+        if (id == null || id <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
         User user = userService.getById(id);
@@ -146,14 +145,34 @@ public class UserController {
     }
 
     @GetMapping("/get/vo")
-    public BaseResponse<UserVO> getUserVOById(long id) {
-        BaseResponse<User> response = getUserById(id);
-        User user = response.getData();
+    @SaCheckLogin
+    public BaseResponse<UserVO> getUserVOById(@RequestParam(required = false) Long id,
+                                              @RequestParam(required = false) String userAccount) {
+        if ((id == null || id <= 0) && StrUtil.isBlank(userAccount)) {
+            throw new BusinessException(ErrorCode.PARAMS_ERROR, "请提供用户ID或用户账号");
+        }
+        User user = null;
+
+        // 优先使用ID查询
+        if (id != null && id > 0) {
+            user = userService.getById(id);
+        }
+
+        // 如果ID查询失败或未提供ID，则使用账号查询
+        if (user == null && StrUtil.isNotBlank(userAccount)) {
+            QueryWrapper queryWrapper = new QueryWrapper();
+            queryWrapper.eq(User::getUserAccount, userAccount);
+            user = userService.getOne(queryWrapper);
+        }
+
+        if (user == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND_ERROR, "用户不存在");
+        }
         return ResultUtils.success(userService.getUserVO(user));
     }
 
     @PostMapping("/list/page")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<User>> listUserByPage(@RequestBody UserQueryRequest userQueryRequest) {
         if (userQueryRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -165,6 +184,7 @@ public class UserController {
     }
 
     @PostMapping("/list/page/vo")
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<UserVO>> listUserVOByPage(@RequestBody UserQueryRequest userQueryRequest) {
         if (userQueryRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -180,16 +200,14 @@ public class UserController {
         return ResultUtils.success(userVOPage);
     }
 
-    @PostMapping("/update/my")
-    public BaseResponse<Boolean> updateMyUser(@RequestBody UserUpdateMyRequest userUpdateMyRequest,
-                                              HttpServletRequest request) {
+    @PostMapping("/update")
+    @SaCheckLogin
+    public BaseResponse<Boolean> updateUser(@RequestBody UserUpdateMyRequest userUpdateMyRequest) {
         if (userUpdateMyRequest == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
         }
-        User loginUser = userService.getLoginUser(request);
         User user = new User();
         BeanUtils.copyProperties(userUpdateMyRequest, user);
-        user.setId(loginUser.getId());
         boolean result = userService.updateById(user);
         ThrowUtils.throwIf(!result, ErrorCode.OPERATION_ERROR);
         return ResultUtils.success(true);

@@ -5,6 +5,7 @@ import com.teng.ainocode.model.entity.Thumb;
 import com.teng.ainocode.model.vo.thumb.AppThumbVO;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * @description:
@@ -47,4 +48,13 @@ public interface ThumbService extends IService<Thumb> {
      * @return 是否已点赞
      */
     boolean isUserLikedApp(Long appId, Long userId);
+
+    /**
+     * 检查用户是否已点赞应用列表中的应用
+     *
+     * @param appIdList 应用ID列表
+     * @param userId    用户ID
+     * @return 应用ID与是否已点赞的映射
+     */
+    Map<Long, Boolean> isUserLikedAppList(List<Long> appIdList, Long userId);
 }

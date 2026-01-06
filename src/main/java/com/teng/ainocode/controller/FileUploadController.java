@@ -1,8 +1,11 @@
 package com.teng.ainocode.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.hutool.core.util.StrUtil;
 import com.teng.ainocode.common.BaseResponse;
 import com.teng.ainocode.common.ResultUtils;
+import com.teng.ainocode.constant.UserConstant;
 import com.teng.ainocode.exception.BusinessException;
 import com.teng.ainocode.exception.ErrorCode;
 import com.teng.ainocode.exception.ThrowUtils;
@@ -55,6 +58,7 @@ public class FileUploadController {
      * @return 上传结果
      */
     @PostMapping("/upload/image")
+    @SaCheckLogin
     public BaseResponse<String> uploadImage(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
         ThrowUtils.throwIf(file == null, ErrorCode.PARAMS_ERROR, "文件不能为空");
         ThrowUtils.throwIf(file.isEmpty(), ErrorCode.PARAMS_ERROR, "文件内容不能为空");
@@ -62,7 +66,7 @@ public class FileUploadController {
         String contentType = file.getContentType();
         ThrowUtils.throwIf(isValidImageType(contentType), ErrorCode.PARAMS_ERROR, "不支持的文件类型，仅支持JPG、PNG、GIF、WEBP格式");
 
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         try {
             // 生成唯一文件名
             String originalFilename = file.getOriginalFilename();
@@ -101,11 +105,12 @@ public class FileUploadController {
      * @return 上传结果
      */
     @PostMapping("/upload/images")
+    @SaCheckLogin
     public BaseResponse<String[]> uploadImages(@RequestParam("files") MultipartFile[] files, HttpServletRequest request) {
         ThrowUtils.throwIf(files == null || files.length == 0, ErrorCode.PARAMS_ERROR, "文件不能为空");
         ThrowUtils.throwIf(files.length > 10, ErrorCode.PARAMS_ERROR, "一次最多只能上传10张图片");
         // 获取当前登录用户
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         String[] imageUrls = new String[files.length];
         for (int i = 0; i < files.length; i++) {
             MultipartFile file = files[i];
@@ -156,6 +161,7 @@ public class FileUploadController {
      * @return 删除结果
      */
     @DeleteMapping("/delete/image")
+    @SaCheckLogin
     public BaseResponse<Boolean> deleteImage(@RequestParam String imageUrl) {
         ThrowUtils.throwIf(StrUtil.isBlank(imageUrl), ErrorCode.PARAMS_ERROR, "图片URL不能为空");
 

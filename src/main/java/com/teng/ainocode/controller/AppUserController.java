@@ -1,6 +1,9 @@
 package com.teng.ainocode.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import com.mybatisflex.core.paginate.Page;
+import com.teng.ainocode.auth.annotation.SaSpaceCheckPermission;
+import com.teng.ainocode.auth.model.AppUserPermissionConstant;
 import com.teng.ainocode.common.BaseResponse;
 import com.teng.ainocode.common.ResultUtils;
 import com.teng.ainocode.exception.ErrorCode;
@@ -45,11 +48,12 @@ public class AppUserController {
      * @return 创建结果
      */
     @PostMapping("/create")
-    public BaseResponse<Boolean> createAppTeam(@RequestBody AppTeamCreateRequest appTeamCreateRequest, HttpServletRequest request) {
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_USER_MANAGE)
+    public BaseResponse<Boolean> createAppTeam(@RequestBody AppTeamCreateRequest appTeamCreateRequest) {
         ThrowUtils.throwIf(appTeamCreateRequest == null, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(appTeamCreateRequest.getAppId() == null || appTeamCreateRequest.getAppId() <= 0,
                 ErrorCode.PARAMS_ERROR, "应用ID非法");
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         boolean result = appUserService.createAppTeam(appTeamCreateRequest.getAppId(), loginUser.getId());
         return ResultUtils.success(result);
@@ -62,6 +66,7 @@ public class AppUserController {
      * @return 邀请结果
      */
     @PostMapping("/invite")
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_USER_MANAGE)
     public BaseResponse<Boolean> inviteUserToApp(@RequestBody AppTeamInviteRequest appTeamInviteRequest) {
         ThrowUtils.throwIf(appTeamInviteRequest == null, ErrorCode.PARAMS_ERROR);
         Long appId = appTeamInviteRequest.getAppId();
@@ -79,6 +84,7 @@ public class AppUserController {
      * @return 移除结果
      */
     @PostMapping("/remove")
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_USER_MANAGE)
     public BaseResponse<Boolean> removeUserFromApp(@RequestBody AppTeamRemoveRequest appTeamRemoveRequest) {
         ThrowUtils.throwIf(appTeamRemoveRequest == null, ErrorCode.PARAMS_ERROR);
         Long appId = appTeamRemoveRequest.getAppId();
@@ -96,6 +102,7 @@ public class AppUserController {
      * @return 团队成员列表
      */
     @GetMapping("/members")
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_USER_MANAGE)
     public BaseResponse<List<AppTeamMemberVO>> getAppTeamMembers(@RequestParam Long appId) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID无效");
         List<AppTeamMemberVO> members = appUserService.getAppTeamMembers(appId);
@@ -109,6 +116,7 @@ public class AppUserController {
      * @return 分页结果
      */
     @PostMapping("/members/page")
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_USER_MANAGE)
     public BaseResponse<Page<AppTeamMemberVO>> getAppTeamMembersByPage(@RequestBody AppTeamMemberQueryRequest appTeamMemberQueryRequest) {
         ThrowUtils.throwIf(appTeamMemberQueryRequest == null, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(appTeamMemberQueryRequest.getAppId() == null || appTeamMemberQueryRequest.getAppId() <= 0,
@@ -125,14 +133,13 @@ public class AppUserController {
      * 分页查询自己有参与的团队应用列表（支持根据名称查询，每页最多 20 个）
      *
      * @param appTeamQueryRequest 查询请求
-     * @param request             HTTP请求
      * @return 团队应用列表
      */
     @PostMapping("/list/my")
-    public BaseResponse<Page<AppVO>> listMyTeamAppByPage(@RequestBody AppTeamQueryRequest appTeamQueryRequest,
-                                                         HttpServletRequest request) {
+    @SaCheckLogin
+    public BaseResponse<Page<AppVO>> listMyTeamAppByPage(@RequestBody AppTeamQueryRequest appTeamQueryRequest) {
         ThrowUtils.throwIf(appTeamQueryRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         // 限制每页最多20个
         Integer pageSize = Math.min(appTeamQueryRequest.getPageSize(), 20);

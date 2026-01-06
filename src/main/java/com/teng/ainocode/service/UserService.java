@@ -54,7 +54,7 @@ public interface UserService extends IService<User> {
     /**
      * 用户注销
      */
-    boolean userLogout(HttpServletRequest request);
+    boolean userLogout();
 
     /**
      * 是否为管理员
@@ -67,7 +67,7 @@ public interface UserService extends IService<User> {
     /**
      * 获取当前登录用户
      */
-    User getLoginUser(HttpServletRequest request);
+    User getLoginUser();
 
     /**
      * 获取脱敏的用户信息

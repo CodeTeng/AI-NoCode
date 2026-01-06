@@ -20,6 +20,16 @@ public class AppUpdateRequest implements Serializable {
      */
     private String appName;
 
+    /**
+     * 是否公开(0否，1是)
+     */
+    private Integer isPublic;
+
+    /**
+     * 是否是团队应用
+     */
+    private Integer isTeam;
+
     private static final long serialVersionUID = 1L;
 }
 

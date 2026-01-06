@@ -1,19 +1,22 @@
 package com.teng.ainocode.service.impl;
 
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.RandomUtil;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.mybatisflex.spring.service.impl.ServiceImpl;
+import com.teng.ainocode.auth.StpKit;
 import com.teng.ainocode.constant.UserConstant;
 import com.teng.ainocode.exception.BusinessException;
 import com.teng.ainocode.exception.ErrorCode;
+import com.teng.ainocode.mapper.UserMapper;
 import com.teng.ainocode.model.dto.user.UserQueryRequest;
 import com.teng.ainocode.model.entity.User;
-import com.teng.ainocode.mapper.UserMapper;
 import com.teng.ainocode.model.enums.UserRoleEnum;
 import com.teng.ainocode.model.vo.user.LoginUserVO;
 import com.teng.ainocode.model.vo.user.UserVO;
 import com.teng.ainocode.service.UserService;
+import com.teng.ainocode.utils.DeviceUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -23,6 +26,7 @@ import org.springframework.util.DigestUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.teng.ainocode.constant.UserConstant.USER_LOGIN_STATE;
@@ -66,6 +70,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             user.setUserAccount(userAccount);
             user.setUserName("测试用户" + RandomUtil.randomInt(4));
             user.setUserAvatar(UserConstant.DEFAULT_USER_AVATAR);
+            user.setUserRole(UserRoleEnum.USER.getValue());
             user.setUserPassword(encryptPassword);
             boolean saveResult = this.save(user);
             if (!saveResult) {
@@ -107,8 +112,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             log.info("user login failed, userAccount cannot match userPassword");
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户不存在或密码错误");
         }
-        // 3. 记录用户的登录态
-        request.getSession().setAttribute(USER_LOGIN_STATE, user);
+        // 3. 设备信息与登录
+        String device = DeviceUtils.getRequestDevice(request);
+        StpKit.TEAM.login(user.getId());
+        StpKit.TEAM.getSession().set(UserConstant.USER_LOGIN_STATE, user);
+        StpUtil.login(user.getId(), device);
+        StpUtil.getSession().set(USER_LOGIN_STATE, user);
+        log.info("用户登录成功 - 用户ID: {}, 设备: {}", user.getId(), device);
         return this.getLoginUserVO(user);
     }
 
@@ -123,12 +133,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     @Override
-    public boolean userLogout(HttpServletRequest request) {
-        if (request.getSession().getAttribute(USER_LOGIN_STATE) == null) {
-            throw new BusinessException(ErrorCode.OPERATION_ERROR, "未登录");
-        }
+    public boolean userLogout() {
+        StpUtil.checkLogin();
         // 移除登录态
-        request.getSession().removeAttribute(USER_LOGIN_STATE);
+        StpUtil.logout();
         return true;
     }
 
@@ -138,20 +146,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     @Override
-    public User getLoginUser(HttpServletRequest request) {
+    public User getLoginUser() {
         // 先判断是否已登录
-        Object userObj = request.getSession().getAttribute(USER_LOGIN_STATE);
-        User currentUser = (User) userObj;
-        if (currentUser == null || currentUser.getId() == null) {
+        Object loginId = StpUtil.getLoginIdDefaultNull();
+        if (Objects.isNull(loginId)) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
         }
-        // 从数据库查询（追求性能的话可以注释，直接走缓存）
-        long userId = currentUser.getId();
-        currentUser = this.getById(userId);
-        if (currentUser == null) {
-            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
-        }
-        return currentUser;
+        return (User) StpUtil.getSessionByLoginId(loginId).get(USER_LOGIN_STATE);
     }
 
     @Override

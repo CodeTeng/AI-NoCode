@@ -1,12 +1,16 @@
 package com.teng.ainocode.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
+import cn.dev33.satoken.annotation.SaCheckRole;
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
 import com.teng.ainocode.ai.manager.GenerationTaskManager;
-import com.teng.ainocode.annotation.AuthCheck;
+import com.teng.ainocode.auth.annotation.SaSpaceCheckPermission;
+import com.teng.ainocode.auth.model.AppUserPermissionConstant;
 import com.teng.ainocode.common.BaseResponse;
 import com.teng.ainocode.common.DeleteRequest;
 import com.teng.ainocode.common.ResultUtils;
@@ -23,11 +27,13 @@ import com.teng.ainocode.ratelimter.annotation.RateLimit;
 import com.teng.ainocode.ratelimter.enums.RateLimitType;
 import com.teng.ainocode.service.AppService;
 import com.teng.ainocode.service.ProjectDownloadService;
+import com.teng.ainocode.service.ThumbService;
 import com.teng.ainocode.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.BeanUtils;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -39,6 +45,8 @@ import java.io.File;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+
+import static com.teng.ainocode.constant.UserConstant.USER_LOGIN_STATE;
 
 /**
  * 应用 控制层
@@ -58,23 +66,25 @@ public class AppController {
     @Resource
     private GenerationTaskManager generationTaskManager;
 
+    @Resource
+    private ThumbService thumbService;
+
     /**
      * 应用聊天生成代码（流式 SSE）
      * @param appId 应用 ID
      * @param message 用户消息
      * @param image 图片信息
-     * @param request 请求对象
      * @return 生成结果流
      */
     @GetMapping(value = "/chat/code", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @RateLimit(limitType = RateLimitType.USER, rate = 5, rateInterval = 60, message = "AI 对话请求过于频繁，请稍后再试")
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_EDIT)
     public Flux<ServerSentEvent<String>> chatToGenCode(@RequestParam("appId") Long appId,
                                                        @RequestParam("message") String message,
-                                                       @RequestParam(required = false) List<String> image,
-                                                       HttpServletRequest request) {
+                                                       @RequestParam(required = false) List<String> image) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用id无效");
         ThrowUtils.throwIf(StringUtils.isBlank(message), ErrorCode.PARAMS_ERROR, "用户消息不能为空");
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         // 生成代码
         Flux<String> contentFlux = appService.chatToGenCode(appId, message, image, loginUser);
@@ -96,14 +106,12 @@ public class AppController {
      * 取消正在进行的代码生成
      *
      * @param appId   应用 ID
-     * @param request 请求对象
      * @return 取消结果
      */
     @PostMapping("/chat/cancel")
-    public BaseResponse<Boolean> cancelCodeGeneration(@RequestParam Long appId,
-                                                      HttpServletRequest request) {
+    public BaseResponse<Boolean> cancelCodeGeneration(@RequestParam Long appId) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用ID无效");
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
 
         // 验证用户权限：只有正在生成代码的用户才能取消
         Long taskUserId = generationTaskManager.getTaskUserId(appId);
@@ -118,16 +126,16 @@ public class AppController {
      * 应用部署
      *
      * @param appDeployRequest 部署请求
-     * @param request          请求
      * @return 部署 URL
      */
     @PostMapping("/deploy")
-    public BaseResponse<String> deployApp(@RequestBody AppDeployRequest appDeployRequest, HttpServletRequest request) {
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_DEPLOY)
+    public BaseResponse<String> deployApp(@RequestBody AppDeployRequest appDeployRequest) {
         ThrowUtils.throwIf(appDeployRequest == null, ErrorCode.PARAMS_ERROR);
         Long appId = appDeployRequest.getAppId();
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR, "应用 ID 不能为空");
         // 获取当前登录用户
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         // 调用服务部署应用
         String deployUrl = appService.deployApp(appId, loginUser);
         return ResultUtils.success(deployUrl);
@@ -141,6 +149,7 @@ public class AppController {
      * @param response 响应
      */
     @GetMapping("/download/{appId}")
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_UPLOAD)
     public void downloadAppCode(@PathVariable("appId") Long appId, HttpServletRequest request,
                                 HttpServletResponse response) {
         // 1. 基础校验
@@ -149,7 +158,7 @@ public class AppController {
         App app = appService.getById(appId);
         ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR, "应用不存在");
         // 3. 权限校验：只有应用创建者可以下载代码
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         if (!app.getUserId().equals(loginUser.getId())) {
             throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权限下载该应用代码");
         }
@@ -172,14 +181,14 @@ public class AppController {
      * 创建应用
      *
      * @param appAddRequest 创建应用请求
-     * @param request       请求
      * @return 应用 id
      */
     @PostMapping("/add")
-    public BaseResponse<Long> addApp(@RequestBody AppAddRequest appAddRequest, HttpServletRequest request) {
+    @SaCheckLogin
+    public BaseResponse<Long> addApp(@RequestBody AppAddRequest appAddRequest) {
         ThrowUtils.throwIf(appAddRequest == null, ErrorCode.PARAMS_ERROR);
         // 获取当前登录用户
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         if (loginUser == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         }
@@ -191,29 +200,20 @@ public class AppController {
      * 更新应用（用户只能更新自己的应用名称）
      *
      * @param appUpdateRequest 更新请求
-     * @param request          请求
      * @return 更新结果
      */
     @PostMapping("/update/my")
-    public BaseResponse<Boolean> updateMyApp(@RequestBody AppUpdateRequest appUpdateRequest, HttpServletRequest request) {
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_UPDATE)
+    public BaseResponse<Boolean> updateMyApp(@RequestBody AppUpdateRequest appUpdateRequest) {
         if (appUpdateRequest == null || appUpdateRequest.getId() == null || StringUtils.isBlank(appUpdateRequest.getAppName())) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
-        }
-        User loginUser = userService.getLoginUser(request);
-        if (loginUser == null) {
-            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         }
         long id = appUpdateRequest.getId();
         // 判断是否存在
         App oldApp = appService.getById(id);
         ThrowUtils.throwIf(oldApp == null, ErrorCode.NOT_FOUND_ERROR);
-        // 仅本人或管理员可更新
-        if (!oldApp.getUserId().equals(loginUser.getId()) && !UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole())) {
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
-        }
         App app = new App();
-        app.setId(id);
-        app.setAppName(appUpdateRequest.getAppName());
+        BeanUtils.copyProperties(appUpdateRequest, app);
         // 设置编辑时间
         app.setEditTime(LocalDateTime.now());
         boolean result = appService.updateById(app);
@@ -226,26 +226,18 @@ public class AppController {
      * 删除应用（用户只能删除自己的应用）
      *
      * @param deleteRequest 删除请求
-     * @param request       请求
      * @return 删除结果
      */
     @PostMapping("/delete/my")
-    public BaseResponse<Boolean> deleteMyApp(@RequestBody DeleteRequest deleteRequest, HttpServletRequest request) {
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_DELETE)
+    public BaseResponse<Boolean> deleteMyApp(@RequestBody DeleteRequest deleteRequest) {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
-        }
-        User loginUser = userService.getLoginUser(request);
-        if (loginUser == null) {
-            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         }
         long id = deleteRequest.getId();
         // 判断是否存在
         App oldApp = appService.getById(id);
         ThrowUtils.throwIf(oldApp == null, ErrorCode.NOT_FOUND_ERROR);
-        // 仅本人或管理员可删除
-        if (!oldApp.getUserId().equals(loginUser.getId()) && !UserConstant.ADMIN_ROLE.equals(loginUser.getUserRole())) {
-            throw new BusinessException(ErrorCode.NO_AUTH_ERROR);
-        }
         boolean result = appService.deleteApp(oldApp);
         return ResultUtils.success(result);
     }
@@ -257,12 +249,11 @@ public class AppController {
      * @return 应用详情
      */
     @GetMapping("/get")
+    @SaCheckLogin
     public BaseResponse<AppVO> getAppById(@RequestParam("appId") Long id) {
         ThrowUtils.throwIf(id <= 0, ErrorCode.PARAMS_ERROR);
-        // 查询数据库
         App app = appService.getById(id);
         ThrowUtils.throwIf(app == null, ErrorCode.NOT_FOUND_ERROR);
-        // 获取封装类（包含用户信息）
         return ResultUtils.success(appService.getAppVO(app));
     }
 
@@ -270,13 +261,13 @@ public class AppController {
      * 分页获取当前用户创建的应用列表
      *
      * @param appQueryRequest 查询请求
-     * @param request         请求
      * @return 应用列表
      */
     @PostMapping("/list/my")
-    public BaseResponse<Page<AppVO>> listMyAppByPage(@RequestBody AppQueryRequest appQueryRequest, HttpServletRequest request) {
+    @SaCheckLogin
+    public BaseResponse<Page<AppVO>> listMyAppByPage(@RequestBody AppQueryRequest appQueryRequest) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         if (loginUser == null) {
             throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         }
@@ -291,6 +282,9 @@ public class AppController {
         // 数据封装
         Page<AppVO> appVOPage = new Page<>(pageNo, pageSize, appPage.getTotalRow());
         List<AppVO> appVOList = appService.getAppVOList(appPage.getRecords());
+        List<Long> appIdList = appVOList.stream().map(AppVO::getId).toList();
+        Map<Long, Boolean> isThumbMap = thumbService.isUserLikedAppList(appIdList, loginUser.getId());
+        appVOList.forEach(appVO -> appVO.setIsThumb(isThumbMap.get(appVO.getId())));
         appVOPage.setRecords(appVOList);
         return ResultUtils.success(appVOPage);
     }
@@ -321,6 +315,13 @@ public class AppController {
         // 数据封装
         Page<AppVO> appVOPage = new Page<>(pageNo, pageSize, appPage.getTotalRow());
         List<AppVO> appVOList = appService.getAppVOList(appPage.getRecords());
+        Object loginId = StpUtil.getLoginIdDefaultNull();
+        if (loginId != null) {
+            User user = (User) StpUtil.getSessionByLoginId(loginId).get(USER_LOGIN_STATE);
+            List<Long> appIdList = appVOList.stream().map(AppVO::getId).toList();
+            Map<Long, Boolean> isThumbMap = thumbService.isUserLikedAppList(appIdList, user.getId());
+            appVOList.forEach(appVO -> appVO.setIsThumb(isThumbMap.get(appVO.getId())));
+        }
         appVOPage.setRecords(appVOList);
         return ResultUtils.success(appVOPage);
     }
@@ -332,7 +333,7 @@ public class AppController {
      * @return 删除结果
      */
     @PostMapping("/delete")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> deleteApp(@RequestBody DeleteRequest deleteRequest) {
         if (deleteRequest == null || deleteRequest.getId() <= 0) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -352,7 +353,7 @@ public class AppController {
      * @return 更新结果
      */
     @PostMapping("/update")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Boolean> updateApp(@RequestBody AppAdminUpdateRequest appAdminUpdateRequest) {
         if (appAdminUpdateRequest == null || appAdminUpdateRequest.getId() == null) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR);
@@ -382,7 +383,7 @@ public class AppController {
      * @return 应用列表
      */
     @PostMapping("/list/page")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<AppVO>> listAppByPage(@RequestBody AppQueryRequest appQueryRequest) {
         ThrowUtils.throwIf(appQueryRequest == null, ErrorCode.PARAMS_ERROR);
         long pageNo = appQueryRequest.getPageNum();

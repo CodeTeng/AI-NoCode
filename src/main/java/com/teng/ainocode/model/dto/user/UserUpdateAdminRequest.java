@@ -10,7 +10,7 @@ import java.io.Serializable;
  * @author 程序员麦麦
  */
 @Data
-public class UserUpdateRequest implements Serializable {
+public class UserUpdateAdminRequest implements Serializable {
     /**
      * id
      */

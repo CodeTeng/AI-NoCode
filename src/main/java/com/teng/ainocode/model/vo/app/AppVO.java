@@ -95,6 +95,11 @@ public class AppVO implements Serializable {
      */
     private UserVO user;
 
+    /**
+     * 是否被当前用户点赞
+     */
+    private Boolean isThumb;
+
     private static final long serialVersionUID = 1L;
 }
 

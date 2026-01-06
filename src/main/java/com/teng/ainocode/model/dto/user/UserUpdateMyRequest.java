@@ -11,6 +11,8 @@ import java.io.Serializable;
  */
 @Data
 public class UserUpdateMyRequest implements Serializable {
+    private Long id;
+
     /**
      * 用户昵称
      */
