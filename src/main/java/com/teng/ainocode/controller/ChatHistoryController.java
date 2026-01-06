@@ -1,17 +1,21 @@
 package com.teng.ainocode.controller;
 
+import cn.dev33.satoken.annotation.SaCheckRole;
 import cn.hutool.json.JSONUtil;
 import com.mybatisflex.core.paginate.Page;
 import com.mybatisflex.core.query.QueryWrapper;
-import com.teng.ainocode.annotation.AuthCheck;
+import com.teng.ainocode.auth.annotation.SaSpaceCheckPermission;
+import com.teng.ainocode.auth.model.AppUserPermissionConstant;
 import com.teng.ainocode.common.BaseResponse;
 import com.teng.ainocode.common.ResultUtils;
 import com.teng.ainocode.constant.UserConstant;
 import com.teng.ainocode.exception.ErrorCode;
 import com.teng.ainocode.exception.ThrowUtils;
 import com.teng.ainocode.model.dto.chathistory.ChatHistoryQueryRequest;
+import com.teng.ainocode.model.entity.ChatHistory;
 import com.teng.ainocode.model.entity.User;
 import com.teng.ainocode.model.vo.chathistory.ChatHistoryVO;
+import com.teng.ainocode.service.ChatHistoryService;
 import com.teng.ainocode.service.UserService;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,8 +24,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.teng.ainocode.model.entity.ChatHistory;
-import com.teng.ainocode.service.ChatHistoryService;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -48,17 +50,16 @@ public class ChatHistoryController {
      * @param appId          应用ID
      * @param pageSize       页面大小
      * @param lastCreateTime 最后一条记录的创建时间
-     * @param request        请求
      * @return 对话历史分页
      */
     @GetMapping("/app")
+    @SaSpaceCheckPermission(value = AppUserPermissionConstant.APP_VIEW)
     public BaseResponse<Page<ChatHistoryVO>> listAppChatHistory(@RequestParam Long appId,
                                                                 @RequestParam(defaultValue = "10") int pageSize,
-                                                                @RequestParam(required = false) LocalDateTime lastCreateTime,
-                                                                HttpServletRequest request) {
+                                                                @RequestParam(required = false) LocalDateTime lastCreateTime) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(pageSize <= 0, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         Page<ChatHistoryVO> result = chatHistoryService.listAppChatHistoryVOByPage(appId, pageSize, lastCreateTime, loginUser);
         return ResultUtils.success(result);
@@ -71,7 +72,7 @@ public class ChatHistoryController {
     @GetMapping("/export/all")
     public ResponseEntity<byte[]> exportAllChatHistory(@RequestParam("appId") Long appId, HttpServletRequest request) {
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         QueryWrapper queryWrapper = QueryWrapper.create()
                 .select(ChatHistory::getMessage)
@@ -88,7 +89,7 @@ public class ChatHistoryController {
                                                        HttpServletRequest request) {
         ThrowUtils.throwIf(chatId == null || chatId <= 0, ErrorCode.PARAMS_ERROR);
         ThrowUtils.throwIf(appId == null || appId <= 0, ErrorCode.PARAMS_ERROR);
-        User loginUser = userService.getLoginUser(request);
+        User loginUser = userService.getLoginUser();
         ThrowUtils.throwIf(loginUser == null, ErrorCode.NOT_LOGIN_ERROR, "请先登录");
         QueryWrapper queryWrapper = QueryWrapper.create()
                 .select(ChatHistory::getMessage)
@@ -130,7 +131,7 @@ public class ChatHistoryController {
      * @return 对话历史分页
      */
     @PostMapping("/admin/list/page/vo")
-    @AuthCheck(mustRole = UserConstant.ADMIN_ROLE)
+    @SaCheckRole(UserConstant.ADMIN_ROLE)
     public BaseResponse<Page<ChatHistoryVO>> listAllChatHistoryByPageForAdmin(@RequestBody ChatHistoryQueryRequest chatHistoryQueryRequest) {
         ThrowUtils.throwIf(chatHistoryQueryRequest == null, ErrorCode.PARAMS_ERROR);
         long pageNo = chatHistoryQueryRequest.getPageNum();

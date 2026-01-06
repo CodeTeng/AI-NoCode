@@ -1,5 +1,6 @@
 package com.teng.ainocode.controller;
 
+import cn.dev33.satoken.annotation.SaCheckLogin;
 import com.teng.ainocode.constant.AppConstant;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.io.FileSystemResource;
@@ -31,6 +32,7 @@ public class StaticResourceController {
      * 访问格式：http://localhost:8123/api/static/{deployKey}[/{fileName}]
      */
     @GetMapping("/{deployKey}/**")
+    @SaCheckLogin
     public ResponseEntity<Resource> serveStaticResource(
             @PathVariable("deployKey") String deployKey,
             HttpServletRequest request) {
